@@ -91,6 +91,7 @@ namespace Screenshot.Core
             }
 
             if (SaveFolder == null || (SaveFolder.Length > 0 && !PathRules.IsSafeFolder(SaveFolder))) SaveFolder = "";
+            SaveFolder = SaveFolder.Replace('/', '\\');
             if (!Enum.IsDefined(typeof(AfterCapture), AfterCapture)) AfterCapture = defaults.AfterCapture;
             if (!Enum.IsDefined(typeof(FullScreenMode), FullScreenMode)) FullScreenMode = defaults.FullScreenMode;
         }

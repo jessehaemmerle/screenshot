@@ -113,6 +113,12 @@ namespace Screenshot.Core.Tests
         }
 
         [Fact]
+        public void Forward_slashes_in_the_save_folder_become_backslashes()
+        {
+            Assert.Equal(@"C:\Users\Anna\Bilder", Settings.Parse("SaveFolder=C:/Users/Anna/Bilder").SaveFolder);
+        }
+
+        [Fact]
         public void A_value_may_contain_equals_signs()
         {
             Assert.Equal(@"C:\a=b", Settings.Parse(@"SaveFolder=C:\a=b").SaveFolder);
