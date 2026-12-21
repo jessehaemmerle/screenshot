@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Screenshot/Screenshot.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Screenshot.Core.Tests/Screenshot.Core.Tests.csproj" />
+    <Project Path="tests/Screenshot.Windows.Tests/Screenshot.Windows.Tests.csproj" />
+  </Folder>
+</Solution>
