@@ -17,8 +17,7 @@ namespace Screenshot
     /// <summary>The program itself: an icon in the notification area, three hotkeys, and the capture sequence.</summary>
     internal sealed class TrayApp : ApplicationContext
     {
-        private readonly string _settingsPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Screenshot", "settings.ini");
+        private readonly string _settingsPath;
 
         private readonly HotkeyManager _hotkeys = new HotkeyManager();
         private readonly NotifyIcon _tray = new NotifyIcon();
@@ -37,7 +36,14 @@ namespace Screenshot
         private bool _busy;
 
         public TrayApp()
+            : this(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Screenshot", "settings.ini"))
         {
+        }
+
+        /// <param name="settingsPath">The settings file to read and write.</param>
+        public TrayApp(string settingsPath)
+        {
+            _settingsPath = settingsPath;
             _settings = SettingsStore.Load(_settingsPath);
             _actions = new OutputActions(() => _settings);
 
