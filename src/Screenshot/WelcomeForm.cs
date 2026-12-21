@@ -49,7 +49,8 @@ namespace Screenshot
                 Location = new Point(Padding.Left, Padding.Top),
             };
 
-            var header = new Panel { Size = new Size(width, Px(58)), Margin = new Padding(0, 0, 0, Px(16)) };
+            int headerText = _titleFont.Height + Px(2) + Draw.MeasureWrapped(Subtitle, Font, width - Px(48) - Px(16)).Height;
+            var header = new Panel { Size = new Size(width, Math.Max(Px(48), headerText)), Margin = new Padding(0, 0, 0, Px(16)) };
             header.Paint += PaintHeader;
             stack.Controls.Add(header);
 
@@ -128,6 +129,15 @@ namespace Screenshot
             base.Dispose(disposing);
         }
 
+        private static string Subtitle
+        {
+            get
+            {
+                return L.T("Läuft jetzt im Hintergrund. Das Symbol ist unten rechts neben der Uhr.",
+                           "Now running in the background. Its icon is at the bottom right, next to the clock.");
+            }
+        }
+
         private int Px(float value) { return (int)Math.Round(value * _scale); }
 
         private void AddKeyRow(Card card, Hotkey hotkey, IconKind icon, string text)
@@ -147,8 +157,7 @@ namespace Screenshot
             Icons.Paint(g, IconKind.Region, RectangleF.Inflate(badge, -logo * 0.16f, -logo * 0.16f), Color.White);
 
             int left = logo + Px(16), width = panel.Width - left;
-            string subtitle = L.T("Läuft jetzt im Hintergrund. Das Symbol ist unten rechts neben der Uhr.",
-                                  "Now running in the background. Its icon is at the bottom right, next to the clock.");
+            string subtitle = Subtitle;
             int titleHeight = _titleFont.Height, subtitleHeight = Draw.MeasureWrapped(subtitle, Font, width).Height;
             int top = Math.Max(0, (panel.Height - titleHeight - subtitleHeight - Px(2)) / 2);
             Draw.Text(g, L.T("Screenshot ist bereit", "Screenshot is ready"), _titleFont, _palette.Text, new Rectangle(left, top, width, titleHeight), Draw.Plain);

@@ -41,13 +41,19 @@ jobs:
           SCREENSHOT_TEST_OUTPUT: ${{ runner.temp }}\windows   # pictures of each window, uploaded below
         run: dotnet test tests/Screenshot.Windows.Tests -c Release --blame-hang-timeout 3m
 
+      - name: Test the program again with the German interface
+        env:
+          SCREENSHOT_TEST_LANGUAGE: de
+          SCREENSHOT_TEST_OUTPUT: ${{ runner.temp }}\windows\de
+        run: dotnet test tests/Screenshot.Windows.Tests -c Release --no-build --blame-hang-timeout 3m
+
       # The same pictures as in the "window-pictures" artifact, for when only the log can be read.
       - name: Print window pictures into the log
         if: always() && inputs.pictures_in_log
         shell: pwsh
         run: |
-          Get-ChildItem "$env:RUNNER_TEMP\windows" -Filter *.png | ForEach-Object {
-            "-----BEGIN PICTURE $($_.Name)-----"
+          Get-ChildItem "$env:RUNNER_TEMP\windows" -Filter *.png -Recurse | ForEach-Object {
+            "-----BEGIN PICTURE $($_.Directory.Name)-$($_.Name)-----"
             [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName), 'InsertLineBreaks')
             "-----END PICTURE-----"
           }

@@ -14,6 +14,19 @@ namespace Screenshot.Windows.Tests
     /// <summary>Windows forms, the clipboard and hotkeys need a single-threaded apartment.</summary>
     internal static class Sta
     {
+        static Sta()
+        {
+            // SCREENSHOT_TEST_LANGUAGE=de runs the tests with the German interface, whose
+            // texts are longer than the English ones - the layout has to hold for both.
+            string? language = Environment.GetEnvironmentVariable("SCREENSHOT_TEST_LANGUAGE");
+            if (!string.IsNullOrEmpty(language))
+            {
+                var culture = new System.Globalization.CultureInfo(language);
+                System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = culture;
+                Thread.CurrentThread.CurrentUICulture = culture;
+            }
+        }
+
         public static void Run(Action action)
         {
             Exception? failure = null;
@@ -401,6 +414,7 @@ namespace Screenshot.Windows.Tests
                     Screenshot.Look.MenuStyle.SetIcon(screen, Screenshot.Look.IconKind.Screen, palette, scale);
                     Screenshot.Look.MenuStyle.SetIcon(settings, Screenshot.Look.IconKind.Settings, palette, scale);
 
+                    menu.AutoClose = false;   // a menu normally closes itself when its program is not in front
                     menu.Show(new Point(120, 120));
                     Pump(300);
                     Assert.True(menu.Width > 100 && menu.Height > 60);
