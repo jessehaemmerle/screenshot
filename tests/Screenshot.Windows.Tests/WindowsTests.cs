@@ -14,6 +14,19 @@ namespace Screenshot.Windows.Tests
     /// <summary>Windows forms, the clipboard and hotkeys need a single-threaded apartment.</summary>
     internal static class Sta
     {
+        static Sta()
+        {
+            // SCREENSHOT_TEST_LANGUAGE=de runs the tests with the German interface, whose
+            // texts are longer than the English ones - the layout has to hold for both.
+            string? language = Environment.GetEnvironmentVariable("SCREENSHOT_TEST_LANGUAGE");
+            if (!string.IsNullOrEmpty(language))
+            {
+                var culture = new System.Globalization.CultureInfo(language);
+                System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = culture;
+                Thread.CurrentThread.CurrentUICulture = culture;
+            }
+        }
+
         public static void Run(Action action)
         {
             Exception? failure = null;
@@ -204,11 +217,23 @@ namespace Screenshot.Windows.Tests
     }
 
     /// <summary>
-    /// Opens each window once and saves a picture of it. That catches layout code that
-    /// throws, and the pictures (uploaded by CI) show how the windows really look on Windows.
+    /// Opens each window in the light and in the dark theme and saves a picture of it, taken
+    /// from the real screen. That catches layout code that throws or pushes controls out of
+    /// the window, and the pictures show how the windows really look on Windows.
     /// </summary>
     public class WindowTests
     {
+        public static IEnumerable<object[]> Themes()
+        {
+            yield return new object[] { "light" };
+            yield return new object[] { "dark" };
+        }
+
+        private static Palette PaletteOf(string theme)
+        {
+            return theme == "dark" ? Palette.Dark : Palette.Light;
+        }
+
         private static string OutputFolder
         {
             get
@@ -220,21 +245,61 @@ namespace Screenshot.Windows.Tests
             }
         }
 
-        private static void ShowAndSave(Form form, string name)
+        private static void Pump(int milliseconds)
         {
-            form.Show();
-            Application.DoEvents();
-            using (var picture = new Bitmap(form.Width, form.Height))
+            var until = DateTime.UtcNow.AddMilliseconds(milliseconds);
+            while (DateTime.UtcNow < until)
             {
-                form.DrawToBitmap(picture, new Rectangle(Point.Empty, form.Size));
-                picture.Save(Path.Combine(OutputFolder, name + ".png"), ImageFormat.Png);
+                Application.DoEvents();
+                Thread.Sleep(15);
             }
-            AssertEverythingIsVisible(form, form);
-            form.Close();
-            Application.DoEvents();
         }
 
-        /// <summary>No button, label or field may be cut off or pushed outside the window.</summary>
+        /// <summary>Photographs a part of the real screen.</summary>
+        private static void SaveScreen(Rectangle area, string name)
+        {
+            area.Intersect(SystemInformation.VirtualScreen);
+            if (area.Width <= 0 || area.Height <= 0) return;
+            using (var picture = new Bitmap(area.Width, area.Height, PixelFormat.Format32bppRgb))
+            {
+                using (var graphics = Graphics.FromImage(picture))
+                {
+                    graphics.CopyFromScreen(area.Location, Point.Empty, area.Size);
+                }
+                picture.Save(Path.Combine(OutputFolder, name + ".png"), ImageFormat.Png);
+            }
+        }
+
+        /// <summary>A plain surface behind the window being photographed, so the pictures show nothing else.</summary>
+        private static Form ShowBackdrop(bool dark)
+        {
+            var backdrop = new Form
+            {
+                FormBorderStyle = FormBorderStyle.None,
+                StartPosition = FormStartPosition.Manual,
+                ShowInTaskbar = false,
+                Bounds = SystemInformation.VirtualScreen,
+                BackColor = dark ? Color.FromArgb(52, 58, 66) : Color.FromArgb(203, 213, 224),
+            };
+            backdrop.Show();
+            Pump(100);
+            return backdrop;
+        }
+
+        private static void ShowAndSave(Form form, string name)
+        {
+            using (ShowBackdrop(name.EndsWith("dark", StringComparison.Ordinal)))
+            {
+                form.Show();
+                Pump(300);
+                SaveScreen(Rectangle.Inflate(form.Bounds, 12, 12), name);
+                AssertEverythingIsVisible(form, form);
+                form.Close();
+                Pump(50);
+            }
+        }
+
+        /// <summary>No button, switch or field may be cut off or pushed outside the window.</summary>
         private static void AssertEverythingIsVisible(Form form, Control parent)
         {
             foreach (Control child in parent.Controls)
@@ -255,32 +320,170 @@ namespace Screenshot.Windows.Tests
             {
                 graphics.Clear(Color.FromArgb(58, 110, 165));
                 graphics.FillRectangle(Brushes.WhiteSmoke, 80, 60, 500, 320);
-                graphics.DrawString("Example window", SystemFonts.CaptionFont, Brushes.Black, 92, 70);
+                graphics.FillRectangle(Brushes.SteelBlue, 80, 60, 500, 28);
+                graphics.DrawString("Example window", SystemFonts.CaptionFont, Brushes.White, 90, 65);
+                graphics.DrawString("Lorem ipsum dolor sit amet, consectetur adipiscing elit.", SystemFonts.MessageBoxFont, Brushes.Black, 96, 110);
             }
             return bitmap;
         }
 
-        [Fact]
-        public void Preview_window_opens()
+        [Theory]
+        [MemberData(nameof(Themes))]
+        public void Preview_window_opens(string theme)
         {
             Sta.Run(() =>
             {
                 var settings = new Settings();
-                var form = new PreviewForm(FakeScreen(new Size(640, 400)), () => settings, new OutputActions(() => settings), Screen.PrimaryScreen!);
-                ShowAndSave(form, "preview");
+                var form = new PreviewForm(FakeScreen(new Size(660, 440)), () => settings, new OutputActions(() => settings), Screen.PrimaryScreen!, PaletteOf(theme));
+                ShowAndSave(form, "preview-" + theme);
             });
         }
 
         [Fact]
-        public void Settings_window_opens_and_returns_what_was_shown()
+        public void Preview_of_a_tiny_capture_still_shows_all_buttons()
+        {
+            Sta.Run(() =>
+            {
+                var settings = new Settings();
+                var form = new PreviewForm(FakeScreen(new Size(40, 24)), () => settings, new OutputActions(() => settings), Screen.PrimaryScreen!, Palette.Light);
+                ShowAndSave(form, "preview-tiny");
+            });
+        }
+
+        [Theory]
+        [MemberData(nameof(Themes))]
+        public void Settings_window_opens_and_returns_what_was_shown(string theme)
         {
             Sta.Run(() =>
             {
                 var settings = new Settings { AfterCapture = AfterCapture.Save, PrintWithoutDialog = true };
-                using (var form = new SettingsForm(settings, @"C:\Users\Example\Pictures\Screenshots", false, Screen.PrimaryScreen!))
+                using (var form = new SettingsForm(settings, @"C:\Users\Example\Pictures\Screenshots", false, Screen.PrimaryScreen!, PaletteOf(theme)))
                 {
-                    ShowAndSave(form, "settings");
+                    ShowAndSave(form, "settings-" + theme);
                     Assert.Equal(settings.Serialize(), form.Result.Serialize());
+                }
+            });
+        }
+
+        /// <summary>A working area of the given size (in pixels at 100 %) on the primary monitor.</summary>
+        private static Rectangle WorkingArea(int width, int height)
+        {
+            float scale = Ui.Scale(Screen.PrimaryScreen!);
+            var origin = Screen.PrimaryScreen!.WorkingArea.Location;
+            return new Rectangle(origin.X, origin.Y, (int)(width * scale), (int)(height * scale));
+        }
+
+        [Fact]
+        public void Settings_window_fits_a_full_hd_laptop_at_150_percent_without_scrolling()
+        {
+            Sta.Run(() =>
+            {
+                // 1920 x 1080 at 150 % leaves the room of 1280 x 688 at 100 % above the taskbar.
+                var area = WorkingArea(1280, 688);
+                using (var form = new SettingsForm(new Settings(), @"C:\Users\Example\Pictures\Screenshots", false, Screen.PrimaryScreen!, Palette.Light, area))
+                {
+                    form.Show();
+                    Pump(100);
+                    Assert.False(form.IsScrolling);
+                    Assert.True(form.Height <= area.Height, "settings window is " + form.Height + " high, the screen has " + area.Height);
+                    AssertEverythingIsVisible(form, form);
+                    form.Close();
+                }
+            });
+        }
+
+        [Theory]
+        [MemberData(nameof(Themes))]
+        public void Settings_window_scrolls_instead_of_being_cut_off_on_a_small_screen(string theme)
+        {
+            Sta.Run(() =>
+            {
+                // 1366 x 768 at 125 % leaves about 1093 x 582.
+                var area = WorkingArea(1093, 582);
+                using (ShowBackdrop(theme == "dark"))
+                using (var form = new SettingsForm(new Settings(), @"C:\Users\Example\Pictures\Screenshots", false, Screen.PrimaryScreen!, PaletteOf(theme), area))
+                {
+                    form.Show();
+                    Pump(300);
+                    SaveScreen(Rectangle.Inflate(form.Bounds, 12, 12), "settings-small-" + theme);
+
+                    Assert.True(form.IsScrolling);
+                    Assert.True(form.Bottom <= area.Bottom && form.Top >= area.Top, "window " + form.Bounds + " does not fit " + area);
+                    var save = (Control)form.AcceptButton!;
+                    var saveBounds = form.RectangleToClient(save.RectangleToScreen(save.ClientRectangle));
+                    Assert.True(form.ClientRectangle.Contains(saveBounds), "the Save button at " + saveBounds + " is outside " + form.ClientRectangle);
+                    form.Close();
+                }
+            });
+        }
+
+        [Theory]
+        [MemberData(nameof(Themes))]
+        public void Welcome_window_opens(string theme)
+        {
+            Sta.Run(() =>
+            {
+                using (var form = new WelcomeForm(new Settings(), new List<string>(), true, Screen.PrimaryScreen!, PaletteOf(theme)))
+                {
+                    ShowAndSave(form, "welcome-" + theme);
+                }
+            });
+        }
+
+        [Fact]
+        public void Confirmation_popup_appears_and_can_be_removed()
+        {
+            Sta.Run(() =>
+            {
+                using (ShowBackdrop(dark: false))
+                {
+                    ToastForm.Show("Gespeichert: Screenshot_2026-12-21_14-29-54.png", "Klicken, um den Ordner zu öffnen", () => { });
+                    Pump(400);
+                    Form? toast = null;
+                    foreach (Form form in Application.OpenForms)
+                    {
+                        if (form is ToastForm) toast = form;
+                    }
+                    Assert.NotNull(toast);
+                    SaveScreen(Rectangle.Inflate(toast!.Bounds, 24, 24), "toast");
+
+                    Assert.True(ToastForm.CloseCurrent());
+                    Pump(50);
+                    Assert.False(ToastForm.CloseCurrent());
+                }
+            });
+        }
+
+        [Theory]
+        [MemberData(nameof(Themes))]
+        public void Menu_opens_in_the_program_style(string theme)
+        {
+            Sta.Run(() =>
+            {
+                var palette = PaletteOf(theme);
+                float scale = Ui.Scale(Screen.PrimaryScreen!);
+                using (var font = Ui.Font(Screen.PrimaryScreen!, 9.5f))
+                using (var menu = new ContextMenuStrip())
+                {
+                    var region = new ToolStripMenuItem("Bereich oder Fenster auswählen") { ShortcutKeyDisplayString = "Druck" };
+                    var screen = new ToolStripMenuItem("Ganzen Bildschirm aufnehmen") { ShortcutKeyDisplayString = "Strg+Druck" };
+                    var settings = new ToolStripMenuItem("Einstellungen …");
+                    menu.Items.AddRange(new ToolStripItem[] { region, screen, new ToolStripSeparator(), settings });
+                    Screenshot.Look.MenuStyle.Apply(menu, palette, scale, font);
+                    Screenshot.Look.MenuStyle.SetIcon(region, Screenshot.Look.IconKind.Region, palette, scale);
+                    Screenshot.Look.MenuStyle.SetIcon(screen, Screenshot.Look.IconKind.Screen, palette, scale);
+                    Screenshot.Look.MenuStyle.SetIcon(settings, Screenshot.Look.IconKind.Settings, palette, scale);
+
+                    using (ShowBackdrop(theme == "dark"))
+                    {
+                        menu.AutoClose = false;   // a menu normally closes itself when its program is not in front
+                        menu.Show(new Point(120, 120));
+                        Pump(300);
+                        Assert.True(menu.Width > 100 && menu.Height > 60);
+                        SaveScreen(new Rectangle(90, 90, menu.Width + 60, menu.Height + 60), "menu-" + theme);
+                        menu.Close();
+                        Pump(50);
+                    }
                 }
             });
         }
@@ -294,8 +497,9 @@ namespace Screenshot.Windows.Tests
                 using (var screen = FakeScreen(bounds.Size))
                 using (var overlay = new RegionOverlay(screen, bounds, new List<Rectangle> { new Rectangle(bounds.X + 80, bounds.Y + 60, 500, 320) }))
                 {
+                    Cursor.Position = new Point(bounds.X + 300, bounds.Y + 200);   // over the example window
                     overlay.Show();
-                    Application.DoEvents();
+                    Pump(300);
                     Assert.Equal(bounds, overlay.Bounds);
                     using (var picture = new Bitmap(overlay.Width, overlay.Height))
                     {
@@ -308,7 +512,7 @@ namespace Screenshot.Windows.Tests
                         Assert.True(shown.B < original.B && shown.B > 20, "expected a dimmed copy of the screen, got " + shown);
                     }
                     overlay.Close();
-                    Application.DoEvents();
+                    Pump(50);
                 }
             });
         }

@@ -1,4 +1,6 @@
 """Draws the application icon (src/Screenshot/app.ico). Run: python3 tools/make_icon.py"""
+import io
+import struct
 from pathlib import Path
 
 from PIL import Image, ImageDraw
@@ -27,8 +29,30 @@ def draw(size: int) -> Image.Image:
     return image.resize((size, size), Image.LANCZOS)
 
 
+def bitmap_frame(image: Image.Image) -> bytes:
+    """A classic icon frame: 32-bit bitmap, bottom-up, followed by an (unused) 1-bit mask."""
+    size = image.width
+    rgba = image.convert("RGBA")
+    rows = [rgba.crop((0, y, size, y + 1)).tobytes("raw", "BGRA") for y in range(size - 1, -1, -1)]
+    mask_row = bytes(((size + 31) // 32) * 4)
+    header = struct.pack("<IiiHHIIiiII", 40, size, size * 2, 1, 32, 0, 0, 0, 0, 0, 0)
+    return header + b"".join(rows) + mask_row * size
+
+
+def png_frame(image: Image.Image) -> bytes:
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
 if __name__ == "__main__":
     target = Path(__file__).resolve().parent.parent / "src" / "Screenshot" / "app.ico"
-    images = [draw(size) for size in SIZES]
-    images[-1].save(target, format="ICO", sizes=[(n, n) for n in SIZES], append_images=images[:-1])
-    print("wrote", target)
+    frames = [(size, png_frame(draw(size)) if size >= 256 else bitmap_frame(draw(size))) for size in SIZES]
+
+    offset = 6 + 16 * len(frames)
+    directory = struct.pack("<HHH", 0, 1, len(frames))
+    for size, data in frames:
+        directory += struct.pack("<BBBBHHII", size % 256, size % 256, 0, 0, 1, 32, len(data), offset)
+        offset += len(data)
+    target.write_bytes(directory + b"".join(data for _, data in frames))
+    print("wrote", target, target.stat().st_size, "bytes")

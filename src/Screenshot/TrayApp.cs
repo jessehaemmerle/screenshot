@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 using Screenshot.Core;
+using Screenshot.Look;
 using Timer = System.Windows.Forms.Timer;
 
 namespace Screenshot
@@ -24,6 +25,10 @@ namespace Screenshot
         private readonly ContextMenuStrip _menu = new ContextMenuStrip();
         private readonly ToolStripMenuItem _regionItem;
         private readonly ToolStripMenuItem _fullScreenItem;
+        private readonly ToolStripMenuItem _folderItem;
+        private readonly ToolStripMenuItem _settingsItem;
+        private readonly ToolStripMenuItem _exitItem;
+        private Font? _menuFont;
         private readonly Timer _startTimer = new Timer { Interval = 300 };
         private readonly Icon _icon = AppIcon.Load(SystemInformation.SmallIconSize);
         private readonly OutputActions _actions;
@@ -51,13 +56,15 @@ namespace Screenshot
                 (s, e) => CaptureSoon(CaptureMode.Region));
             _fullScreenItem = new ToolStripMenuItem(L.T("Ganzen Bildschirm aufnehmen", "Capture the whole screen"), null,
                 (s, e) => CaptureSoon(CaptureMode.FullScreen));
-            _menu.Items.Add(_regionItem);
-            _menu.Items.Add(_fullScreenItem);
-            _menu.Items.Add(new ToolStripSeparator());
-            _menu.Items.Add(L.T("Speicherordner öffnen", "Open the save folder"), null, (s, e) => _actions.OpenFolder(null));
-            _menu.Items.Add(L.T("Einstellungen …", "Settings …"), null, (s, e) => ShowSettings());
-            _menu.Items.Add(new ToolStripSeparator());
-            _menu.Items.Add(L.T("Beenden", "Exit"), null, (s, e) => ExitThread());
+            _folderItem = new ToolStripMenuItem(L.T("Speicherordner öffnen", "Open the save folder"), null, (s, e) => _actions.OpenFolder(null));
+            _settingsItem = new ToolStripMenuItem(L.T("Einstellungen …", "Settings …"), null, (s, e) => ShowSettings());
+            _exitItem = new ToolStripMenuItem(L.T("Beenden", "Exit"), null, (s, e) => ExitThread());
+            _menu.Items.AddRange(new ToolStripItem[]
+            {
+                _regionItem, _fullScreenItem, new ToolStripSeparator(), _folderItem, _settingsItem, new ToolStripSeparator(), _exitItem,
+            });
+            _menu.Opening += (s, e) => StyleMenu();
+            StyleMenu();
 
             _tray.Icon = _icon;
             _tray.Text = "Screenshot";
@@ -82,6 +89,7 @@ namespace Screenshot
                 _tray.Dispose();
                 _hotkeys.Dispose();
                 _menu.Dispose();
+                if (_menuFont != null) _menuFont.Dispose();
                 _startTimer.Dispose();
                 _icon.Dispose();
             }
@@ -106,64 +114,17 @@ namespace Screenshot
             {
                 _settings.WelcomeShown = true;
                 SaveSettings();
+                bool printScreenReserved = PrintScreenConflict.Concerns(_settings) && WindowsPrintScreenKey.ReservedBySnippingTool;
                 using (ModalGuard.Enter())
+                using (var welcome = new WelcomeForm(_settings, _unavailableHotkeys, printScreenReserved, Ui.ScreenWithCursor()))
                 {
-                    MessageBox.Show(WelcomeText(), "Screenshot", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    OfferToFreePrintScreenKey();
+                    welcome.ShowDialog();
                 }
             }
             else if (_unavailableHotkeys.Count > 0)
             {
                 _tray.ShowBalloonTip(10000, "Screenshot", UnavailableText() + " " + L.T("Hier klicken, um sie zu ändern.", "Click here to change them."), ToolTipIcon.Warning);
             }
-        }
-
-        /// <summary>
-        /// On Windows 11 the Print Screen key belongs to the Snipping Tool until the user
-        /// switches that off. Only the user can do so; this explains it and leads there.
-        /// </summary>
-        private void OfferToFreePrintScreenKey()
-        {
-            if (!PrintScreenConflict.Concerns(_settings) || !WindowsPrintScreenKey.ReservedBySnippingTool) return;
-
-            var answer = MessageBox.Show(
-                L.T("Noch ein Schritt: Windows verwendet die Druck-Taste derzeit für sein eigenes Snipping Tool.\n\n"
-                    + "Damit „Druck“ dieses Programm startet, bitte in den Windows-Einstellungen unter "
-                    + "Barrierefreiheit > Tastatur die Option ausschalten, mit der die Druck-Taste die Bildschirmaufnahme öffnet.\n\n"
-                    + "Windows-Einstellung jetzt öffnen?\n\n"
-                    + "(Später geht das über „Einstellungen“ dieses Programms – dort lässt sich auch ein anderes Tastenkürzel wählen.)",
-                    "One more step: Windows currently uses the Print Screen key for its own Snipping Tool.\n\n"
-                    + "To make Print Screen start this program, please open Windows Settings > Accessibility > Keyboard and "
-                    + "turn off \"Use the Print screen key to open screen capture\".\n\n"
-                    + "Open that Windows setting now?\n\n"
-                    + "(You can do this later via this program's \"Settings\" - where you can also choose a different hotkey.)"),
-                "Screenshot", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-            if (answer == DialogResult.Yes) WindowsPrintScreenKey.OpenWindowsSetting(null);
-        }
-
-        private string WelcomeText()
-        {
-            var text = L.T(
-                "Screenshot läuft jetzt im Hintergrund. Das Symbol ist im Infobereich neben der Uhr.\n\n",
-                "Screenshot is now running in the background. Its icon is in the notification area next to the clock.\n\n");
-            text += Line(_settings.RegionHotkey, L.T("Bereich aufziehen oder Fenster anklicken", "drag an area or click a window"));
-            text += Line(_settings.WindowHotkey, L.T("aktives Fenster aufnehmen", "capture the active window"));
-            text += Line(_settings.FullScreenHotkey, L.T("ganzen Bildschirm aufnehmen", "capture the whole screen"));
-            text += L.T("\nDanach: Kopieren, Speichern oder Drucken wählen.", "\nThen choose: copy, save or print.");
-            text += L.T("\n\nEin Klick auf das Symbol öffnet das Menü mit Einstellungen und „Beenden“.",
-                        "\n\nClicking the icon opens the menu with the settings and \"Exit\".");
-            if (_unavailableHotkeys.Count > 0)
-            {
-                text += "\n\n" + UnavailableText() + " " + L.T(
-                    "Sie lassen sich über das Symbol unter „Einstellungen“ ändern.",
-                    "You can change them via the icon under \"Settings\".");
-            }
-            return text;
-        }
-
-        private static string Line(Hotkey hotkey, string what)
-        {
-            return hotkey.IsEmpty ? "" : hotkey.ToDisplayString(L.German) + "  –  " + what + "\n";
         }
 
         private string UnavailableText()
@@ -174,6 +135,25 @@ namespace Screenshot
         }
 
         // ---------------------------------------------------------------- hotkeys and menu
+
+        /// <summary>Dresses the menu for the current Windows theme and the monitor it opens on.</summary>
+        private void StyleMenu()
+        {
+            var screen = Ui.ScreenWithCursor();
+            var palette = Theme.Detect();
+            float scale = Ui.Scale(screen);
+
+            var previousFont = _menuFont;
+            _menuFont = Ui.Font(screen, 9.5f);
+            MenuStyle.Apply(_menu, palette, scale, _menuFont);
+            if (previousFont != null) previousFont.Dispose();
+
+            MenuStyle.SetIcon(_regionItem, IconKind.Region, palette, scale);
+            MenuStyle.SetIcon(_fullScreenItem, IconKind.Screen, palette, scale);
+            MenuStyle.SetIcon(_folderItem, IconKind.Folder, palette, scale);
+            MenuStyle.SetIcon(_settingsItem, IconKind.Settings, palette, scale);
+            MenuStyle.SetIcon(_exitItem, IconKind.Exit, palette, scale);
+        }
 
         private void RegisterHotkeys()
         {

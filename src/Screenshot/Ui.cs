@@ -47,6 +47,23 @@ namespace Screenshot
             return new Font(SystemFonts.MessageBoxFont.FontFamily, points * DpiOf(screen) / SystemDpi, style);
         }
 
+        /// <summary>The scaling of the monitor: 1.0 at 100 %, 1.5 at 150 % and so on.</summary>
+        public static float Scale(Screen screen)
+        {
+            return DpiOf(screen) / 96f;
+        }
+
+        /// <summary>A slightly heavier font for headings ("Segoe UI Semibold" where Windows has it).</summary>
+        public static Font HeadingFont(Screen screen, float points)
+        {
+            float size = points * DpiOf(screen) / SystemDpi;
+            var semibold = new Font("Segoe UI Semibold", size, FontStyle.Regular);
+            if (string.Equals(semibold.Name, "Segoe UI Semibold", StringComparison.OrdinalIgnoreCase)) return semibold;
+
+            semibold.Dispose();
+            return new Font(SystemFonts.MessageBoxFont.FontFamily, size, FontStyle.Bold);
+        }
+
         public static Screen ScreenWithCursor()
         {
             return Screen.FromPoint(Cursor.Position);

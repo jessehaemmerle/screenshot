@@ -30,16 +30,18 @@ namespace Screenshot.Core
 
         private struct KeyName
         {
-            public KeyName(int virtualKey, string name, string germanName)
+            public KeyName(int virtualKey, string name, string germanName, string? englishName = null)
             {
                 VirtualKey = virtualKey;
                 Name = name;
                 GermanName = germanName;
+                EnglishName = englishName ?? name;
             }
 
             public readonly int VirtualKey;
-            public readonly string Name;
-            public readonly string GermanName;
+            public readonly string Name;          // spelling in the settings file
+            public readonly string GermanName;    // as printed on a German keyboard
+            public readonly string EnglishName;   // as shown in the English interface
         }
 
         private static readonly KeyName[] Keys = BuildKeys();
@@ -115,7 +117,7 @@ namespace Screenshot.Core
         }
 
         /// <summary>Language-neutral text form used in the settings file.</summary>
-        public override string ToString() { return Format(german: false); }
+        public override string ToString() { return Format(null); }
 
         /// <summary>Text for the user interface, with the key names printed on a German keyboard if requested.</summary>
         public string ToDisplayString(bool german) { return Format(german); }
@@ -139,10 +141,12 @@ namespace Screenshot.Core
             return false;
         }
 
-        private string Format(bool german)
+        /// <param name="display">null: spelling of the settings file; true: German key names; false: English ones.</param>
+        private string Format(bool? display)
         {
             if (IsEmpty) return "";
 
+            bool german = display == true;
             var text = new StringBuilder();
             if ((Modifiers & HotkeyModifiers.Control) != 0) text.Append(german ? "Strg+" : "Ctrl+");
             if ((Modifiers & HotkeyModifiers.Alt) != 0) text.Append("Alt+");
@@ -151,7 +155,8 @@ namespace Screenshot.Core
 
             foreach (var key in Keys)
             {
-                if (key.VirtualKey == VirtualKey) return text.Append(german ? key.GermanName : key.Name).ToString();
+                if (key.VirtualKey != VirtualKey) continue;
+                return text.Append(display == null ? key.Name : german ? key.GermanName : key.EnglishName).ToString();
             }
             return text.Append("0x").Append(VirtualKey.ToString("X2")).ToString();
         }
@@ -181,14 +186,14 @@ namespace Screenshot.Core
         {
             var keys = new List<KeyName>
             {
-                new KeyName(VkPrintScreen, "PrintScreen", "Druck"),
+                new KeyName(VkPrintScreen, "PrintScreen", "Druck", "Print Screen"),
                 new KeyName(VkPause, "Pause", "Pause"),
-                new KeyName(VkScrollLock, "ScrollLock", "Rollen"),
+                new KeyName(VkScrollLock, "ScrollLock", "Rollen", "Scroll Lock"),
                 new KeyName(0x2D, "Insert", "Einfg"),
                 new KeyName(0x24, "Home", "Pos1"),
                 new KeyName(0x23, "End", "Ende"),
-                new KeyName(0x21, "PageUp", "Bild-auf"),
-                new KeyName(0x22, "PageDown", "Bild-ab"),
+                new KeyName(0x21, "PageUp", "Bild-auf", "Page Up"),
+                new KeyName(0x22, "PageDown", "Bild-ab", "Page Down"),
             };
             for (int i = 0; i < 24; i++)
             {

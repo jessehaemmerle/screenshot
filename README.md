@@ -3,8 +3,10 @@
 Ein kleines Screenshot-Werkzeug für Windows: Bereich, Fenster oder ganzen Bildschirm
 per Tastendruck aufnehmen und danach **kopieren**, **speichern** oder **drucken**.
 
-Eine einzelne EXE (ca. 100 KB), keine Installation, keine Administratorrechte,
-kein Internetzugriff.
+Eine einzelne EXE (ca. 200 KB), keine Installation, keine Administratorrechte,
+kein Internetzugriff. Das Aussehen folgt dem hellen oder dunklen Modus von Windows.
+
+<p align="center"><img src="docs/images/vorschau.png" alt="Vorschau mit den Knöpfen Kopieren, Speichern und Drucken" width="640"></p>
 
 *English: a small Windows screenshot tool – capture an area, a window or the whole
 screen with a hotkey, then copy, save or print. The interface is German on a German
@@ -35,6 +37,8 @@ Speicherordner öffnen, Einstellungen, Beenden).
 
 ### Einstellungen
 
+<p align="center"><img src="docs/images/einstellungen-dunkel.png" alt="Einstellungen im dunklen Design" width="480"></p>
+
 - Tastenkürzel ändern: Feld anklicken, gewünschte Kombination drücken
 - „Nach der Aufnahme“: Vorschau zeigen (Standard) oder ohne Nachfrage sofort
   kopieren, speichern oder drucken
@@ -48,7 +52,10 @@ Speicherordner öffnen, Einstellungen, Beenden).
 1. `Screenshot.exe` herunterladen (unter *Releases*) und in einen eigenen Ordner legen,
    z. B. `Dokumente\Screenshot` – bitte nicht direkt aus dem Download-Ordner starten
    (siehe „Sicherheit“).
-2. Doppelklick. Beim ersten Start erklärt ein Hinweis die Tasten.
+2. Doppelklick. Beim ersten Start erklärt ein Begrüßungsfenster die Tasten:
+
+   <img src="docs/images/erster-start.png" alt="Begrüßungsfenster beim ersten Start" width="460">
+
 3. Optional in den Einstellungen „Beim Anmelden an Windows automatisch starten“ anhaken.
 
 Voraussetzung: Windows 10 oder 11 (das benötigte .NET Framework 4.8 ist dort enthalten).

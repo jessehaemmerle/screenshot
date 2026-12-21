@@ -2,21 +2,34 @@ using System;
 using System.Drawing;
 using System.Windows.Forms;
 using Screenshot.Core;
+using Screenshot.Look;
 
 namespace Screenshot
 {
-    /// <summary>A field that shows a hotkey; click it and press the wanted combination to change it.</summary>
-    internal sealed class HotkeyBox : TextBox
+    /// <summary>A field that shows a hotkey as key caps; click it and press the wanted combination to change it.</summary>
+    internal sealed class HotkeyBox : Control
     {
+        private readonly Palette _palette;
+        private readonly float _scale;
+        private readonly Font _keyFont;
         private Hotkey _value;
+        private bool _hover;
 
-        public HotkeyBox()
+        public HotkeyBox(Palette palette, float scale, Font font, Font keyFont, Hotkey value, int width)
         {
-            ReadOnly = true;
-            ShortcutsEnabled = false;
-            BackColor = SystemColors.Window;
+            _palette = palette;
+            _scale = scale;
+            _keyFont = keyFont;
+            _value = value;
+
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer
+                | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
+            Font = font;
+            TabStop = true;
             Cursor = Cursors.Hand;
-            TextAlign = HorizontalAlignment.Center;
+            AccessibleRole = AccessibleRole.HotkeyField;
+            Size = new Size(width + 2 * Ring, Math.Max(Px(30), keyFont.Height + Px(13)) + 2 * Ring);
+            UpdateAccessibleValue();
         }
 
         /// <summary>Raised when a pressed combination was refused; the argument is its display text.</summary>
@@ -30,7 +43,8 @@ namespace Screenshot
             set
             {
                 _value = value;
-                Text = value.IsEmpty ? L.T("(kein Tastenkürzel)", "(no hotkey)") : value.ToDisplayString(L.German);
+                UpdateAccessibleValue();
+                Invalidate();
                 var handler = ValueChanged;
                 if (handler != null) handler(this, EventArgs.Empty);
             }
@@ -81,6 +95,49 @@ namespace Screenshot
             base.OnKeyUp(e);
         }
 
+        protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); Focus(); }
+
+        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); _hover = true; Invalidate(); }
+
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _hover = false; Invalidate(); }
+
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(BackColor);
+
+            var body = Rectangle.Inflate(ClientRectangle, -Ring, -Ring);
+            if (Focused)
+            {
+                // "armed": the next key combination pressed is taken
+                Draw.Rounded(g, body, 5 * _scale, _palette.ControlFill, _palette.Accent, Math.Max(2f, 2 * _scale));
+            }
+            else
+            {
+                Draw.Rounded(g, body, 5 * _scale, _hover ? _palette.ControlHover : _palette.ControlFill, _palette.ControlBorder);
+            }
+
+            if (_value.IsEmpty)
+            {
+                string text = Focused ? L.T("Tasten drücken …", "Press keys …") : L.T("Kein Tastenkürzel", "No hotkey");
+                Draw.Text(g, text, Font, _palette.TextMuted, body, Draw.Plain | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                return;
+            }
+
+            var keys = Draw.Keys(_value.ToDisplayString(L.German));
+            var size = Draw.MeasureKeys(keys, _keyFont, _scale);
+            Draw.KeyCaps(g, keys, _keyFont, new Point(body.Left + (body.Width - size.Width) / 2, body.Top + (body.Height - size.Height) / 2), _palette, _scale);
+        }
+
+        private void UpdateAccessibleValue()
+        {
+            AccessibleDescription = _value.IsEmpty ? L.T("Kein Tastenkürzel", "No hotkey") : _value.ToDisplayString(L.German);
+        }
+
         private static HotkeyModifiers ModifiersOf(Keys modifiers)
         {
             var result = HotkeyModifiers.None;
@@ -93,5 +150,9 @@ namespace Screenshot
             }
             return result;
         }
+
+        private int Ring { get { return Px(3); } }
+
+        private int Px(float value) { return (int)Math.Round(value * _scale); }
     }
 }

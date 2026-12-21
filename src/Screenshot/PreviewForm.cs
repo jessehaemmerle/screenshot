@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Windows.Forms;
 using Screenshot.Core;
+using Screenshot.Look;
 
 namespace Screenshot
 {
@@ -11,85 +12,68 @@ namespace Screenshot
         private readonly Bitmap _image;
         private readonly Func<Settings> _settings;
         private readonly OutputActions _actions;
-        private readonly PictureBox _picture;
-        private readonly Label _status;
-        private readonly Button _copy;
+        private readonly Palette _palette;
+        private readonly float _scale;
         private readonly Font _buttonFont;
+        private readonly Font _smallFont;
+        private readonly PreviewCanvas _canvas;
+        private readonly Panel _bar = new Panel();
+        private readonly ModernButton _copy;
+        private readonly ModernButton _save;
+        private readonly ModernButton _print;
+        private readonly string _sizeText;
+        private string? _status;
 
-        public PreviewForm(Bitmap image, Func<Settings> settings, OutputActions actions, Screen screen)
+        public PreviewForm(Bitmap image, Func<Settings> settings, OutputActions actions, Screen screen, Palette? palette = null)
         {
             _image = image;
             _settings = settings;
             _actions = actions;
+            _palette = palette ?? Theme.Detect();
+            _scale = Ui.Scale(screen);
 
             Text = "Screenshot";
             Icon = AppIcon.Load(SystemInformation.IconSize);
             AutoScaleMode = AutoScaleMode.None;
-            Font = Ui.Font(screen, 9f);
+            Font = Ui.Font(screen, 9.5f);
+            _buttonFont = Ui.Font(screen, 10f);
+            _smallFont = Ui.Font(screen, 8.5f);
             StartPosition = FormStartPosition.Manual;
             MinimizeBox = false;
             KeyPreview = true;
             ShowInTaskbar = true;
+            Theme.StyleWindow(this, _palette);
 
-            _picture = new PictureBox
-            {
-                Dock = DockStyle.Fill,
-                Image = image,
-                BackColor = Color.FromArgb(43, 43, 43),
-                Margin = Padding.Empty,
-            };
-            _picture.Resize += (s, e) => FitPicture();
+            _sizeText = image.Width + " × " + image.Height + " px";
+            _canvas = new PreviewCanvas(_palette, _scale, image);
 
-            int gap = Ui.Px(screen, 8);
-            _buttonFont = Ui.Font(screen, 10.5f);
-            var buttonFont = _buttonFont;
-            _copy = CreateButton(L.T("&Kopieren", "&Copy"), L.T("Strg+C", "Ctrl+C"), buttonFont, screen, DoCopy);
-            var save = CreateButton(L.T("&Speichern", "&Save"), L.T("Strg+S", "Ctrl+S"), buttonFont, screen, DoSave);
-            var print = CreateButton(L.T("&Drucken", "&Print"), L.T("Strg+P", "Ctrl+P"), buttonFont, screen, DoPrint);
+            _copy = new ModernButton(_palette, _scale, _buttonFont, L.T("&Kopieren", "&Copy"), ButtonKind.Primary, IconKind.Copy, L.T("Strg+C", "Ctrl+C"));
+            _save = new ModernButton(_palette, _scale, _buttonFont, L.T("&Speichern", "&Save"), ButtonKind.Secondary, IconKind.Save, L.T("Strg+S", "Ctrl+S"));
+            _print = new ModernButton(_palette, _scale, _buttonFont, L.T("&Drucken", "&Print"), ButtonKind.Secondary, IconKind.Print, L.T("Strg+P", "Ctrl+P"));
+            _copy.Click += (s, e) => DoCopy();
+            _save.Click += (s, e) => DoSave();
+            _print.Click += (s, e) => DoPrint();
 
-            var buttons = new FlowLayoutPanel
-            {
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                WrapContents = false,
-                Anchor = AnchorStyles.None,
-                Margin = new Padding(gap, gap + gap / 2, gap, gap / 2),
-            };
-            buttons.Controls.AddRange(new Control[] { _copy, save, print });
-
-            _status = new Label
-            {
-                AutoSize = true,
-                Anchor = AnchorStyles.None,
-                ForeColor = SystemColors.GrayText,
-                UseMnemonic = false,
-                Margin = new Padding(gap, 0, gap, gap + gap / 2),
-                Text = image.Width + " × " + image.Height + L.T(" Pixel   ·   Esc = Verwerfen", " pixels   ·   Esc = discard"),
-            };
-
-            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
-            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            layout.Controls.Add(_picture, 0, 0);
-            layout.Controls.Add(buttons, 0, 1);
-            layout.Controls.Add(_status, 0, 2);
-            Controls.Add(layout);
+            _bar.BackColor = _palette.Surface;
+            _bar.Height = _copy.Height + 2 * Px(11);
+            _bar.Paint += PaintBar;
+            _bar.Controls.AddRange(new Control[] { _copy, _save, _print });
+            Controls.Add(_canvas);
+            Controls.Add(_bar);
 
             // Show the picture at its real size where it fits, shrunk on large captures.
             var area = screen.WorkingArea;
-            int bottom = buttons.PreferredSize.Height + buttons.Margin.Vertical + _status.PreferredSize.Height + _status.Margin.Vertical;
-            int minimumWidth = Math.Max(buttons.PreferredSize.Width + gap * 4, Ui.Px(screen, 460));
-            double maxWidth = area.Width * 0.7, maxHeight = area.Height * 0.7 - bottom;
-            double scale = Math.Min(1.0, Math.Min(maxWidth / image.Width, maxHeight / image.Height));
-            int pictureWidth = Math.Max(minimumWidth, (int)(image.Width * scale));
-            int pictureHeight = Math.Max(Ui.Px(screen, 160), (int)(image.Height * scale));
+            int infoWidth = Math.Max(Draw.Measure(_sizeText, Font).Width, Draw.Measure(HintText, _smallFont).Width);
+            int minimumWidth = Px(18) + infoWidth + Px(28) + ButtonsWidth + Px(14);
+            double maxWidth = area.Width * 0.75 - 2 * _canvas.Inset, maxHeight = area.Height * 0.75 - _bar.Height - 2 * _canvas.Inset;
+            double zoom = Math.Min(1.0, Math.Min(maxWidth / image.Width, maxHeight / image.Height));
+            int width = Math.Max(minimumWidth, (int)(image.Width * zoom) + 2 * _canvas.Inset);
+            int height = Math.Max(Px(150), (int)(image.Height * zoom) + 2 * _canvas.Inset);
 
-            ClientSize = new Size(pictureWidth, pictureHeight + bottom);
-            MinimumSize = new Size(minimumWidth + (Width - ClientSize.Width), Ui.Px(screen, 160) + bottom + (Height - ClientSize.Height));
+            ClientSize = new Size(width, height + _bar.Height);
+            MinimumSize = new Size(minimumWidth + (Width - ClientSize.Width), Px(150) + _bar.Height + (Height - ClientSize.Height));
             Location = new Point(area.Left + (area.Width - Width) / 2, area.Top + (area.Height - Height) / 2);
-            FitPicture();
+            Arrange();
         }
 
         /// <summary>Raised when an action finished and the window is about to close: message, saved file (or null).</summary>
@@ -103,6 +87,12 @@ namespace Screenshot
             NativeMethods.SetForegroundWindow(Handle);
             TopMost = false;   // ... but not permanently above other programs
             _copy.Select();
+        }
+
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            Arrange();
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -121,35 +111,56 @@ namespace Screenshot
         {
             if (disposing)
             {
-                _picture.Image = null;
                 _image.Dispose();
                 if (Icon != null) Icon.Dispose();
                 _buttonFont.Dispose();
+                _smallFont.Dispose();
                 Font.Dispose();
             }
             base.Dispose(disposing);
         }
 
-        private static Button CreateButton(string text, string shortcut, Font font, Screen screen, Action action)
+        private static string HintText { get { return L.T("Esc verwirft die Aufnahme", "Esc discards the screenshot"); } }
+
+        private int ButtonsWidth { get { return _copy.Width + _save.Width + _print.Width + 2 * Px(4); } }
+
+        private int Px(float value) { return (int)Math.Round(value * _scale); }
+
+        private void Arrange()
         {
-            var button = new Button
+            if (_canvas == null || _copy == null) return;   // called by the base constructor
+
+            var client = ClientSize;
+            _bar.Bounds = new Rectangle(0, client.Height - _bar.Height, client.Width, _bar.Height);
+            _canvas.Bounds = new Rectangle(0, 0, client.Width, Math.Max(0, client.Height - _bar.Height));
+
+            int x = client.Width - Px(14) - ButtonsWidth, y = (_bar.Height - _copy.Height) / 2;
+            foreach (var button in new[] { _copy, _save, _print })
             {
-                Text = text + "   (" + shortcut + ")",
-                Font = font,
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                Padding = new Padding(Ui.Px(screen, 14), Ui.Px(screen, 7), Ui.Px(screen, 14), Ui.Px(screen, 7)),
-                Margin = new Padding(Ui.Px(screen, 5)),
-                UseVisualStyleBackColor = true,
-            };
-            button.Click += (s, e) => action();
-            return button;
+                button.Location = new Point(x, y);
+                x += button.Width + Px(4);
+            }
+            _bar.Invalidate();
         }
 
-        private void FitPicture()
+        private void PaintBar(object? sender, PaintEventArgs e)
         {
-            bool fits = _image.Width <= _picture.ClientSize.Width && _image.Height <= _picture.ClientSize.Height;
-            _picture.SizeMode = fits ? PictureBoxSizeMode.CenterImage : PictureBoxSizeMode.Zoom;
+            var g = e.Graphics;
+            using (var pen = new Pen(_palette.Border)) g.DrawLine(pen, 0, 0, _bar.Width, 0);
+
+            int left = Px(18), width = Math.Max(0, _copy.Left - left - Px(10));
+            if (_status != null)
+            {
+                int size = Px(18);
+                Icons.Paint(g, IconKind.Check, new RectangleF(left, (_bar.Height - size) / 2f, size, size), _palette.Success);
+                Draw.Text(g, _status, Font, _palette.Success, new Rectangle(left + size + Px(8), 0, width - size - Px(8), _bar.Height),
+                    Draw.Plain | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                return;
+            }
+
+            int lineHeight = Font.Height, hintHeight = _smallFont.Height, top = (_bar.Height - lineHeight - hintHeight - Px(1)) / 2;
+            Draw.Text(g, _sizeText, Font, _palette.Text, new Rectangle(left, top, width, lineHeight), Draw.Plain | TextFormatFlags.EndEllipsis);
+            Draw.Text(g, HintText, _smallFont, _palette.TextMuted, new Rectangle(left, top + lineHeight + Px(1), width, hintHeight), Draw.Plain | TextFormatFlags.EndEllipsis);
         }
 
         private void DoCopy()
@@ -178,8 +189,8 @@ namespace Screenshot
             }
             else
             {
-                _status.ForeColor = SystemColors.ControlText;
-                _status.Text = "✓ " + message;
+                _status = message;
+                _bar.Invalidate();
             }
         }
     }

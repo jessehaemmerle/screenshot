@@ -59,7 +59,16 @@ namespace Screenshot.Core.Tests
         {
             var hotkey = new Hotkey(HotkeyModifiers.Control | HotkeyModifiers.Shift, VkPrintScreen);
             Assert.Equal("Strg+Umschalt+Druck", hotkey.ToDisplayString(german: true));
-            Assert.Equal("Ctrl+Shift+PrintScreen", hotkey.ToDisplayString(german: false));
+            Assert.Equal("Ctrl+Shift+Print Screen", hotkey.ToDisplayString(german: false));
+        }
+
+        [Fact]
+        public void The_settings_file_keeps_its_own_spelling_whatever_is_displayed()
+        {
+            var hotkey = new Hotkey(HotkeyModifiers.Alt, VkPrintScreen);
+            Assert.Equal("Alt+PrintScreen", hotkey.ToString());
+            Assert.True(Hotkey.TryParse(hotkey.ToString(), out var parsed));
+            Assert.Equal(hotkey, parsed);
         }
 
         [Fact]
