@@ -204,11 +204,23 @@ namespace Screenshot.Windows.Tests
     }
 
     /// <summary>
-    /// Opens each window once and saves a picture of it. That catches layout code that
-    /// throws, and the pictures (uploaded by CI) show how the windows really look on Windows.
+    /// Opens each window in the light and in the dark theme and saves a picture of it, taken
+    /// from the real screen. That catches layout code that throws or pushes controls out of
+    /// the window, and the pictures show how the windows really look on Windows.
     /// </summary>
     public class WindowTests
     {
+        public static IEnumerable<object[]> Themes()
+        {
+            yield return new object[] { "light" };
+            yield return new object[] { "dark" };
+        }
+
+        private static Palette PaletteOf(string theme)
+        {
+            return theme == "dark" ? Palette.Dark : Palette.Light;
+        }
+
         private static string OutputFolder
         {
             get
@@ -220,21 +232,42 @@ namespace Screenshot.Windows.Tests
             }
         }
 
+        private static void Pump(int milliseconds)
+        {
+            var until = DateTime.UtcNow.AddMilliseconds(milliseconds);
+            while (DateTime.UtcNow < until)
+            {
+                Application.DoEvents();
+                Thread.Sleep(15);
+            }
+        }
+
+        /// <summary>Photographs a part of the real screen.</summary>
+        private static void SaveScreen(Rectangle area, string name)
+        {
+            area.Intersect(SystemInformation.VirtualScreen);
+            if (area.Width <= 0 || area.Height <= 0) return;
+            using (var picture = new Bitmap(area.Width, area.Height, PixelFormat.Format32bppRgb))
+            {
+                using (var graphics = Graphics.FromImage(picture))
+                {
+                    graphics.CopyFromScreen(area.Location, Point.Empty, area.Size);
+                }
+                picture.Save(Path.Combine(OutputFolder, name + ".png"), ImageFormat.Png);
+            }
+        }
+
         private static void ShowAndSave(Form form, string name)
         {
             form.Show();
-            Application.DoEvents();
-            using (var picture = new Bitmap(form.Width, form.Height))
-            {
-                form.DrawToBitmap(picture, new Rectangle(Point.Empty, form.Size));
-                picture.Save(Path.Combine(OutputFolder, name + ".png"), ImageFormat.Png);
-            }
+            Pump(300);
+            SaveScreen(form.Bounds, name);
             AssertEverythingIsVisible(form, form);
             form.Close();
-            Application.DoEvents();
+            Pump(50);
         }
 
-        /// <summary>No button, label or field may be cut off or pushed outside the window.</summary>
+        /// <summary>No button, switch or field may be cut off or pushed outside the window.</summary>
         private static void AssertEverythingIsVisible(Form form, Control parent)
         {
             foreach (Control child in parent.Controls)
@@ -255,32 +288,125 @@ namespace Screenshot.Windows.Tests
             {
                 graphics.Clear(Color.FromArgb(58, 110, 165));
                 graphics.FillRectangle(Brushes.WhiteSmoke, 80, 60, 500, 320);
-                graphics.DrawString("Example window", SystemFonts.CaptionFont, Brushes.Black, 92, 70);
+                graphics.FillRectangle(Brushes.SteelBlue, 80, 60, 500, 28);
+                graphics.DrawString("Example window", SystemFonts.CaptionFont, Brushes.White, 90, 65);
+                graphics.DrawString("Lorem ipsum dolor sit amet, consectetur adipiscing elit.", SystemFonts.MessageBoxFont, Brushes.Black, 96, 110);
             }
             return bitmap;
         }
 
-        [Fact]
-        public void Preview_window_opens()
+        [Theory]
+        [MemberData(nameof(Themes))]
+        public void Preview_window_opens(string theme)
         {
             Sta.Run(() =>
             {
                 var settings = new Settings();
-                var form = new PreviewForm(FakeScreen(new Size(640, 400)), () => settings, new OutputActions(() => settings), Screen.PrimaryScreen!);
-                ShowAndSave(form, "preview");
+                var form = new PreviewForm(FakeScreen(new Size(660, 440)), () => settings, new OutputActions(() => settings), Screen.PrimaryScreen!, PaletteOf(theme));
+                ShowAndSave(form, "preview-" + theme);
             });
         }
 
         [Fact]
-        public void Settings_window_opens_and_returns_what_was_shown()
+        public void Preview_of_a_tiny_capture_still_shows_all_buttons()
+        {
+            Sta.Run(() =>
+            {
+                var settings = new Settings();
+                var form = new PreviewForm(FakeScreen(new Size(40, 24)), () => settings, new OutputActions(() => settings), Screen.PrimaryScreen!, Palette.Light);
+                ShowAndSave(form, "preview-tiny");
+            });
+        }
+
+        [Theory]
+        [MemberData(nameof(Themes))]
+        public void Settings_window_opens_and_returns_what_was_shown(string theme)
         {
             Sta.Run(() =>
             {
                 var settings = new Settings { AfterCapture = AfterCapture.Save, PrintWithoutDialog = true };
-                using (var form = new SettingsForm(settings, @"C:\Users\Example\Pictures\Screenshots", false, Screen.PrimaryScreen!))
+                using (var form = new SettingsForm(settings, @"C:\Users\Example\Pictures\Screenshots", false, Screen.PrimaryScreen!, PaletteOf(theme)))
                 {
-                    ShowAndSave(form, "settings");
+                    ShowAndSave(form, "settings-" + theme);
                     Assert.Equal(settings.Serialize(), form.Result.Serialize());
+                }
+            });
+        }
+
+        [Fact]
+        public void Settings_window_fits_on_a_small_laptop_screen()
+        {
+            Sta.Run(() =>
+            {
+                using (var form = new SettingsForm(new Settings(), @"C:\Users\Example\Pictures\Screenshots", false, Screen.PrimaryScreen!, Palette.Light))
+                {
+                    form.Show();
+                    Pump(100);
+                    // 1366 x 768 at 100 % leaves about 728 pixels above the taskbar.
+                    float scale = Ui.Scale(Screen.PrimaryScreen!);
+                    Assert.True(form.Height <= 728 * scale, "settings window is " + form.Height + " pixels high at scale " + scale);
+                    form.Close();
+                }
+            });
+        }
+
+        [Theory]
+        [MemberData(nameof(Themes))]
+        public void Welcome_window_opens(string theme)
+        {
+            Sta.Run(() =>
+            {
+                using (var form = new WelcomeForm(new Settings(), new List<string>(), true, Screen.PrimaryScreen!, PaletteOf(theme)))
+                {
+                    ShowAndSave(form, "welcome-" + theme);
+                }
+            });
+        }
+
+        [Fact]
+        public void Confirmation_popup_appears_and_can_be_removed()
+        {
+            Sta.Run(() =>
+            {
+                ToastForm.Show("Gespeichert: Screenshot_2026-12-21_14-29-54.png", "Klicken, um den Ordner zu öffnen", () => { });
+                Pump(400);
+                Form? toast = null;
+                foreach (Form form in Application.OpenForms) toast = form;
+                Assert.NotNull(toast);
+                SaveScreen(Rectangle.Inflate(toast!.Bounds, 24, 24), "toast");
+
+                Assert.True(ToastForm.CloseCurrent());
+                Pump(50);
+                Assert.False(ToastForm.CloseCurrent());
+            });
+        }
+
+        [Theory]
+        [MemberData(nameof(Themes))]
+        public void Menu_opens_in_the_program_style(string theme)
+        {
+            Sta.Run(() =>
+            {
+                var palette = PaletteOf(theme);
+                float scale = Ui.Scale(Screen.PrimaryScreen!);
+                using (var font = Ui.Font(Screen.PrimaryScreen!, 9.5f))
+                using (var menu = new ContextMenuStrip())
+                {
+                    var region = new ToolStripMenuItem("Bereich oder Fenster auswählen") { ShortcutKeyDisplayString = "Druck" };
+                    var screen = new ToolStripMenuItem("Ganzen Bildschirm aufnehmen") { ShortcutKeyDisplayString = "Strg+Druck" };
+                    var settings = new ToolStripMenuItem("Einstellungen …");
+                    menu.Items.AddRange(new ToolStripItem[] { region, screen, new ToolStripSeparator(), settings });
+                    Screenshot.Look.MenuStyle.Apply(menu, palette, scale, font);
+                    Screenshot.Look.MenuStyle.SetIcon(region, Screenshot.Look.IconKind.Region, palette, scale);
+                    Screenshot.Look.MenuStyle.SetIcon(screen, Screenshot.Look.IconKind.Screen, palette, scale);
+                    Screenshot.Look.MenuStyle.SetIcon(settings, Screenshot.Look.IconKind.Settings, palette, scale);
+
+                    menu.Show(new Point(120, 120));
+                    Pump(300);
+                    Assert.True(menu.Width > 100 && menu.Height > 60);
+                    SaveScreen(Rectangle.Inflate(menu.Bounds, 16, 16), "menu-" + theme);
+                    menu.Close();
+                    Pump(50);
                 }
             });
         }
@@ -294,8 +420,9 @@ namespace Screenshot.Windows.Tests
                 using (var screen = FakeScreen(bounds.Size))
                 using (var overlay = new RegionOverlay(screen, bounds, new List<Rectangle> { new Rectangle(bounds.X + 80, bounds.Y + 60, 500, 320) }))
                 {
+                    Cursor.Position = new Point(bounds.X + 300, bounds.Y + 200);   // over the example window
                     overlay.Show();
-                    Application.DoEvents();
+                    Pump(300);
                     Assert.Equal(bounds, overlay.Bounds);
                     using (var picture = new Bitmap(overlay.Width, overlay.Height))
                     {
@@ -308,7 +435,7 @@ namespace Screenshot.Windows.Tests
                         Assert.True(shown.B < original.B && shown.B > 20, "expected a dimmed copy of the screen, got " + shown);
                     }
                     overlay.Close();
-                    Application.DoEvents();
+                    Pump(50);
                 }
             });
         }

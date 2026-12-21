@@ -6,6 +6,11 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      pictures_in_log:
+        description: Also print the pictures of the windows into the log (as base64)
+        type: boolean
+        default: false
 
 # Nothing in this workflow may change the repository unless a job says so.
 permissions:
@@ -35,6 +40,17 @@ jobs:
         env:
           SCREENSHOT_TEST_OUTPUT: ${{ runner.temp }}\windows   # pictures of each window, uploaded below
         run: dotnet test tests/Screenshot.Windows.Tests -c Release --blame-hang-timeout 3m
+
+      # The same pictures as in the "window-pictures" artifact, for when only the log can be read.
+      - name: Print window pictures into the log
+        if: always() && inputs.pictures_in_log
+        shell: pwsh
+        run: |
+          Get-ChildItem "$env:RUNNER_TEMP\windows" -Filter *.png | ForEach-Object {
+            "-----BEGIN PICTURE $($_.Name)-----"
+            [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName), 'InsertLineBreaks')
+            "-----END PICTURE-----"
+          }
 
       - name: Build Screenshot.exe
         run: dotnet build src/Screenshot -c Release

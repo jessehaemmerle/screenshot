@@ -5,6 +5,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Windows.Forms;
 using Screenshot.Core;
+using Screenshot.Look;
 
 namespace Screenshot
 {
@@ -16,6 +17,7 @@ namespace Screenshot
     {
         private const int ClickTolerance = 3;
         private const int EscapeHotkeyId = 0x5C01;
+        private static readonly Color Accent = Color.FromArgb(76, 194, 255);
 
         private readonly Bitmap _screen;                 // owned by the caller
         private readonly Bitmap _dimmed;
@@ -57,9 +59,8 @@ namespace Screenshot
             _hintFont = Ui.Font(_hintScreen, 11f);
             _sizeFont = Ui.Font(_hintScreen, 9f);
             _hint = _windows.Count > 0
-                ? L.T("Bereich mit der Maus aufziehen oder ein Fenster anklicken   ·   Esc = Abbrechen",
-                      "Drag to select an area or click a window   ·   Esc = cancel")
-                : L.T("Bereich mit der Maus aufziehen   ·   Esc = Abbrechen", "Drag to select an area   ·   Esc = cancel");
+                ? L.T("Bereich mit der Maus aufziehen oder ein Fenster anklicken", "Drag to select an area or click a window")
+                : L.T("Bereich mit der Maus aufziehen", "Drag to select an area");
 
             Text = "Screenshot";
             AutoScaleMode = AutoScaleMode.None;
@@ -206,12 +207,15 @@ namespace Screenshot
                 g.DrawImage(_screen, highlight, highlight, GraphicsUnit.Pixel);
                 g.CompositingMode = CompositingMode.SourceOver;
                 g.PixelOffsetMode = PixelOffsetMode.Default;
+                // A bright frame with a dark hairline around it stays visible on any picture.
                 int thickness = Math.Max(2, Ui.Px(_hintScreen, 2));
-                using (var pen = new Pen(Color.FromArgb(0, 120, 215), thickness) { Alignment = PenAlignment.Inset })
+                using (var edge = new Pen(Color.FromArgb(150, 0, 0, 0)))
+                using (var frame = new Pen(Accent, thickness) { Alignment = PenAlignment.Inset })
                 {
-                    g.DrawRectangle(pen, highlight);
+                    g.DrawRectangle(edge, highlight.X - 1, highlight.Y - 1, highlight.Width + 1, highlight.Height + 1);
+                    g.DrawRectangle(frame, highlight);
                 }
-                DrawLabel(g, highlight.Width + " × " + highlight.Height, _sizeFont, LabelPositionFor(highlight));
+                DrawPill(g, LabelPositionFor(highlight), _sizeFont, highlight.Width + " × " + highlight.Height, null, null);
             }
 
             g.CompositingMode = CompositingMode.SourceOver;
@@ -261,7 +265,7 @@ namespace Screenshot
         private Point LabelPositionFor(Rectangle highlight)
         {
             int gap = Ui.Px(_hintScreen, 6);
-            int above = highlight.Top - (_sizeFont.Height + gap * 2);
+            int above = highlight.Top - (_sizeFont.Height + Ui.Px(_hintScreen, 8) + gap + 2);
             return above >= 0
                 ? new Point(highlight.Left, above)
                 : new Point(highlight.Left + gap, highlight.Top + gap);   // no room above: put it inside
@@ -271,22 +275,45 @@ namespace Screenshot
         {
             var screen = _hintScreen.Bounds;
             screen.Offset(-_screenBounds.X, -_screenBounds.Y);
-            var size = TextRenderer.MeasureText(g, _hint, _hintFont);
-            int padding = Ui.Px(_hintScreen, 10);
-            var position = new Point(screen.Left + (screen.Width - size.Width) / 2 - padding, screen.Top + Ui.Px(_hintScreen, 28));
-            DrawLabel(g, _hint, _hintFont, position, padding);
+            string cancel = L.T("Abbrechen", "Cancel");
+            int width = PillWidth(_hintFont, _hint, "Esc", cancel);
+            DrawPill(g, new Point(screen.Left + (screen.Width - width) / 2, screen.Top + Ui.Px(_hintScreen, 28)), _hintFont, _hint, "Esc", cancel);
         }
 
-        private void DrawLabel(Graphics g, string text, Font font, Point position, int padding = -1)
+        private int PillWidth(Font font, string text, string? key, string? afterKey)
         {
-            if (padding < 0) padding = Ui.Px(_hintScreen, 5);
-            var size = TextRenderer.MeasureText(g, text, font);
-            var box = new Rectangle(position.X, position.Y, size.Width + padding * 2, size.Height + padding);
-            using (var background = new SolidBrush(Color.FromArgb(235, 32, 32, 32)))
+            int padding = Ui.Px(_hintScreen, 14), gap = Ui.Px(_hintScreen, 10);
+            int width = 2 * padding + Draw.Measure(text, font).Width;
+            if (key != null) width += gap + Draw.Measure(key, font).Width + 2 * Ui.Px(_hintScreen, 7);
+            if (afterKey != null) width += Ui.Px(_hintScreen, 6) + Draw.Measure(afterKey, font).Width;
+            return width;
+        }
+
+        /// <summary>A dark rounded label: text, optionally followed by a key cap and more text.</summary>
+        private void DrawPill(Graphics g, Point position, Font font, string text, string? key, string? afterKey)
+        {
+            int padding = Ui.Px(_hintScreen, 14), gap = Ui.Px(_hintScreen, 10), keyPadding = Ui.Px(_hintScreen, 7);
+            int height = font.Height + Ui.Px(_hintScreen, key == null ? 8 : 14);
+            var pill = new Rectangle(position.X, position.Y, PillWidth(font, text, key, afterKey), height);
+            Draw.Rounded(g, pill, height / 2f, Color.FromArgb(238, 30, 30, 30), Color.FromArgb(90, 255, 255, 255));
+
+            int x = pill.Left + padding;
+            int textWidth = Draw.Measure(text, font).Width;
+            Draw.Text(g, text, font, Color.White, new Rectangle(x, pill.Top, textWidth + 2, pill.Height));
+            x += textWidth + gap;
+
+            if (key != null)
             {
-                g.FillRectangle(background, box);
+                int keyWidth = Draw.Measure(key, font).Width + 2 * keyPadding, keyHeight = font.Height + Ui.Px(_hintScreen, 4);
+                var cap = new Rectangle(x, pill.Top + (pill.Height - keyHeight) / 2, keyWidth, keyHeight);
+                Draw.Rounded(g, cap, 4 * Ui.Scale(_hintScreen), Color.FromArgb(70, 70, 70), Color.FromArgb(120, 120, 120));
+                Draw.Text(g, key, font, Color.White, cap, Draw.Plain | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                x += keyWidth + Ui.Px(_hintScreen, 6);
             }
-            TextRenderer.DrawText(g, text, font, box, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            if (afterKey != null)
+            {
+                Draw.Text(g, afterKey, font, Color.FromArgb(215, 215, 215), new Rectangle(x, pill.Top, pill.Right - x, pill.Height));
+            }
         }
 
         private void Finish(DialogResult result)
