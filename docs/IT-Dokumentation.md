@@ -365,7 +365,10 @@ Der GitHub-Workflow „Build and test“ baut und testet bei jeder Änderung auf
 und legt EXE und Prüfsumme als Artefakt ab. Die verwendeten Build-Schritte sind auf
 feste Commit-IDs festgelegt; der Workflow hat nur Leserechte. Ein Tag der Form
 `v1.0.0` stößt zusätzlich den Release-Schritt an, der EXE und Prüfsumme als
-GitHub-Release ablegt (nur dieser Schritt darf ins Repository schreiben).
+GitHub-Release ablegt (nur dieser Schritt darf ins Repository schreiben). Das Tag
+lässt sich per `git tag` und `git push` setzen oder indem man auf GitHub ein
+Release mit neuem Tag anlegt; im zweiten Fall hängt der Workflow die Dateien an
+das vorhandene Release an.
 
 ## Unterstützung
 
