@@ -92,11 +92,14 @@ Deinstallieren: Programm beenden, EXE löschen, bei Bedarf den Ordner
 
 ## Gut zu wissen
 
-- **Windows 11 und die Druck-Taste:** Windows 11 kann die Druck-Taste selbst für das
-  Snipping Tool verwenden. Falls beim Drücken das Snipping Tool erscheint: in den
-  Einstellungen dieses Programms auf den Link unter den Tastenkürzeln klicken (öffnet
-  *Windows-Einstellungen → Barrierefreiheit → Tastatur*) und dort „Druck-Taste zum
-  Öffnen der Bildschirmaufnahme verwenden“ ausschalten – oder ein anderes Kürzel wählen.
+- **Windows 11 und die Druck-Taste:** Windows 11 verwendet die Druck-Taste in der
+  Standardeinstellung für sein eigenes Snipping Tool; ein Programm im Hintergrund
+  bekommt die Taste dann nicht. Das Programm erkennt das beim ersten Start und bietet
+  an, die passende Windows-Einstellung zu öffnen: unter *Einstellungen →
+  Barrierefreiheit → Tastatur* die Option ausschalten, mit der die Druck-Taste die
+  Bildschirmaufnahme öffnet (englisch „Use the Print screen key to open screen
+  capture“). Später erreicht man sie über den Link in den Einstellungen dieses
+  Programms – oder man wählt dort einfach ein anderes Tastenkürzel.
 - Ist ein Tastenkürzel schon von einem anderen Programm belegt, meldet das Programm
   das und Sie können ein anderes wählen.
 - Solange ein als Administrator gestartetes Programm im Vordergrund ist, leitet

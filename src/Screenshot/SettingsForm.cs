@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Drawing;
 using System.Windows.Forms;
 using Screenshot.Core;
@@ -73,7 +72,7 @@ namespace Screenshot
                 Text = L.T("Druck-Taste öffnet das Snipping Tool? In Windows abschalten …",
                            "Print Screen opens the Snipping Tool? Turn that off in Windows …"),
             };
-            snippingLink.LinkClicked += (s, e) => OpenWindowsKeyboardSettings();
+            snippingLink.LinkClicked += (s, e) => WindowsPrintScreenKey.OpenWindowsSetting(this);
             AddWide(layout, snippingLink);
 
             // --- After the capture ---
@@ -294,21 +293,6 @@ namespace Screenshot
             Result = result;
             DialogResult = DialogResult.OK;
             Close();
-        }
-
-        private void OpenWindowsKeyboardSettings()
-        {
-            try
-            {
-                // A fixed address of the Windows settings app; nothing user-supplied is started here.
-                using (Process.Start(new ProcessStartInfo("ms-settings:easeofaccess-keyboard") { UseShellExecute = true })) { }
-            }
-            catch (Exception e) when (e is System.ComponentModel.Win32Exception || e is InvalidOperationException)
-            {
-                OutputActions.ShowError(this, L.T(
-                    "Die Windows-Einstellungen konnten nicht geöffnet werden. Sie finden die Option unter Einstellungen > Barrierefreiheit > Tastatur.",
-                    "Windows Settings could not be opened. You find the option under Settings > Accessibility > Keyboard."));
-            }
         }
     }
 }

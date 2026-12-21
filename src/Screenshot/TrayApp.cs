@@ -101,11 +101,35 @@ namespace Screenshot
                 _settings.WelcomeShown = true;
                 SaveSettings();
                 MessageBox.Show(WelcomeText(), "Screenshot", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                OfferToFreePrintScreenKey();
             }
             else if (_unavailableHotkeys.Count > 0)
             {
                 _tray.ShowBalloonTip(10000, "Screenshot", UnavailableText() + " " + L.T("Hier klicken, um sie zu ändern.", "Click here to change them."), ToolTipIcon.Warning);
             }
+        }
+
+        /// <summary>
+        /// On Windows 11 the Print Screen key belongs to the Snipping Tool until the user
+        /// switches that off. Only the user can do so; this explains it and leads there.
+        /// </summary>
+        private void OfferToFreePrintScreenKey()
+        {
+            if (!PrintScreenConflict.Concerns(_settings) || !WindowsPrintScreenKey.ReservedBySnippingTool) return;
+
+            var answer = MessageBox.Show(
+                L.T("Noch ein Schritt: Windows verwendet die Druck-Taste derzeit für sein eigenes Snipping Tool.\n\n"
+                    + "Damit „Druck“ dieses Programm startet, bitte in den Windows-Einstellungen unter "
+                    + "Barrierefreiheit > Tastatur die Option ausschalten, mit der die Druck-Taste die Bildschirmaufnahme öffnet.\n\n"
+                    + "Windows-Einstellung jetzt öffnen?\n\n"
+                    + "(Später geht das über „Einstellungen“ dieses Programms – dort lässt sich auch ein anderes Tastenkürzel wählen.)",
+                    "One more step: Windows currently uses the Print Screen key for its own Snipping Tool.\n\n"
+                    + "To make Print Screen start this program, please open Windows Settings > Accessibility > Keyboard and "
+                    + "turn off \"Use the Print screen key to open screen capture\".\n\n"
+                    + "Open that Windows setting now?\n\n"
+                    + "(You can do this later via this program's \"Settings\" - where you can also choose a different hotkey.)"),
+                "Screenshot", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (answer == DialogResult.Yes) WindowsPrintScreenKey.OpenWindowsSetting(null);
         }
 
         private string WelcomeText()
