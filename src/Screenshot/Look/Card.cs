@@ -144,7 +144,7 @@ namespace Screenshot.Look
 
         private int PadX { get { return Px(16); } }
 
-        private int PadY { get { return Px(8); } }
+        private int PadY { get { return Px(7); } }
 
         private int TextWidth(Row row)
         {
@@ -176,8 +176,8 @@ namespace Screenshot.Look
                     int width = TextWidth(row);
                     int textHeight = Draw.MeasureWrapped(row.Title, Font, width).Height;
                     if (row.Description != null) textHeight += Draw.MeasureWrapped(row.Description, _smallFont, width).Height + Px(2);
-                    int controlHeight = row.Control == null ? 0 : row.Control.Height + Px(6);
-                    row.Height = Math.Max(Px(42), Math.Max(textHeight + 2 * PadY, controlHeight));
+                    int controlHeight = row.Control == null ? 0 : row.Control.Height + Px(4);
+                    row.Height = Math.Max(Px(40), Math.Max(textHeight + 2 * PadY, controlHeight));
                     if (row.Control != null)
                     {
                         row.Control.Location = new Point(Width - PadX - row.Control.Width, y + (row.Height - row.Control.Height) / 2);

@@ -37,7 +37,9 @@ namespace Screenshot.Look
             int width = Math.Max(1, (int)Math.Round(_image.Width * zoom)), height = Math.Max(1, (int)Math.Round(_image.Height * zoom));
             var target = new Rectangle((Width - width) / 2, (Height - height) / 2, width, height);
 
-            Draw.Shadow(g, target, (int)Math.Round(14 * _scale), (int)Math.Round(4 * _scale), _palette.IsDark ? 110 : 60);
+            // a small picture gets a small shadow, or the shadow would be bigger than the picture
+            int shadow = Math.Max((int)Math.Round(3 * _scale), Math.Min((int)Math.Round(14 * _scale), Math.Min(width, height) / 5));
+            Draw.Shadow(g, target, shadow, Math.Max(1, shadow / 4), (_palette.IsDark ? 110 : 60) * shadow / (int)Math.Round(14 * _scale));
 
             if (zoom >= 1.0)
             {

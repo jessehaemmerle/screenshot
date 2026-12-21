@@ -27,12 +27,19 @@ namespace Screenshot
         private readonly ToggleSwitch _autostart;
         private readonly string _defaultFolder;
         private readonly string _hotkeyHintText;
+        private readonly Panel _scroll = new Panel();
+        private readonly FlowLayoutPanel _stack;
+        private readonly Panel _buttons;
+        private readonly Rectangle _area;
+        private Size _wantedClientSize;
         private string _chosenFolder;
 
-        public SettingsForm(Settings current, string defaultFolder, bool autostartEnabled, Screen screen, Palette? palette = null)
+        /// <param name="workingArea">The screen space to fit into; by default that of <paramref name="screen"/>.</param>
+        public SettingsForm(Settings current, string defaultFolder, bool autostartEnabled, Screen screen, Palette? palette = null, Rectangle? workingArea = null)
         {
             _palette = palette ?? Theme.Detect();
             _scale = Ui.Scale(screen);
+            _area = workingArea ?? screen.WorkingArea;
             _defaultFolder = defaultFolder;
             _chosenFolder = current.SaveFolder;
             Result = current.Clone();
@@ -49,9 +56,7 @@ namespace Screenshot
             MinimizeBox = false;
             ShowInTaskbar = true;
             StartPosition = FormStartPosition.Manual;
-            AutoSize = true;
-            AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            Padding = new Padding(Px(20), Px(14), Px(20), Px(14));
+            Padding = new Padding(Px(20), Px(12), Px(20), Px(12));
             Theme.StyleWindow(this, _palette);
 
             int width = Px(540), fieldWidth = Px(218);
@@ -62,8 +67,9 @@ namespace Screenshot
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 Margin = Padding.Empty,
-                Location = new Point(Padding.Left, Padding.Top),
+                Location = Point.Empty,
             };
+            _stack = stack;
 
             // --- Hotkeys ---
             _hotkeyHintText = L.T(
@@ -139,26 +145,31 @@ namespace Screenshot
             save.Width = buttonWidth;
             cancel.Width = buttonWidth;
             save.Click += (s, e) => Accept();
-            var buttons = new Panel { Size = new Size(width, save.Height), Margin = new Padding(0, Px(14), 0, 0) };
+            _buttons = new Panel { Size = new Size(width, save.Height) };
             cancel.Location = new Point(width - cancel.Width, 0);
             save.Location = new Point(cancel.Left - Px(6) - save.Width, 0);
-            buttons.Controls.Add(save);
-            buttons.Controls.Add(cancel);
-            stack.Controls.Add(buttons);
+            _buttons.Controls.Add(save);
+            _buttons.Controls.Add(cancel);
 
-            Controls.Add(stack);
+            // The settings scroll if the screen is too small for them; Save and Cancel always stay in view.
+            _scroll.Controls.Add(stack);
+            _scroll.HandleCreated += (s, e) => Theme.StyleScrollBars(_scroll, _palette);
+            Controls.Add(_scroll);
+            Controls.Add(_buttons);
             AcceptButton = save;
             CancelButton = cancel;
 
-            Size size = GetPreferredSize(Size.Empty);
-            var area = screen.WorkingArea;
-            Location = new Point(area.Left + Math.Max(0, (area.Width - size.Width) / 2), area.Top + Math.Max(0, (area.Height - size.Height) / 2));
+            Arrange();
+            stack.SizeChanged += (s, e) => Arrange();   // e.g. a hint that grows by a line
         }
 
         /// <summary>The edited settings (valid after the dialog returned OK).</summary>
         public Settings Result { get; private set; }
 
         public bool AutostartWanted { get { return _autostart.Checked; } }
+
+        /// <summary>True if the screen is too small to show all settings at once.</summary>
+        public bool IsScrolling { get { return _scroll.AutoScroll; } }
 
         /// <summary>
         /// Called while this dialog is open and one of the registered hotkeys is pressed:
@@ -175,18 +186,7 @@ namespace Screenshot
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
-
-            // The automatic size assumes the title bar and frame of the primary monitor. On a
-            // monitor with larger scaling Windows draws them bigger, which would cut off the
-            // bottom row. Reserve the difference so the content always fits.
-            Size assumedFrame = SizeFromClientSize(Size.Empty);
-            Size realFrame = Size - ClientSize;
-            int extraWidth = Math.Max(0, realFrame.Width - assumedFrame.Width);
-            int extraHeight = Math.Max(0, realFrame.Height - assumedFrame.Height);
-            if (extraWidth > 0 || extraHeight > 0)
-            {
-                Padding = new Padding(Padding.Left, Padding.Top, Padding.Right + extraWidth, Padding.Bottom + extraHeight);
-            }
+            FitFrame();
         }
 
         protected override void OnShown(EventArgs e)
@@ -214,6 +214,44 @@ namespace Screenshot
 
         private int Px(float value) { return (int)Math.Round(value * _scale); }
 
+        /// <summary>Sizes and places the window so that it fits the screen, scrolling the settings if it must.</summary>
+        private void Arrange()
+        {
+            Size content = _stack.PreferredSize;
+            int gap = Px(12);
+
+            // Title bar and frame are drawn at the monitor's scaling, whatever WinForms assumes.
+            int frameHeight = (int)Math.Ceiling(SizeFromClientSize(Size.Empty).Height * Ui.DpiOf(Screen.FromRectangle(_area)) / Ui.SystemDpi);
+            int room = _area.Height - frameHeight - Padding.Vertical - gap - _buttons.Height - Px(8);
+
+            bool scroll = content.Height > room;
+            int viewWidth = content.Width + (scroll ? SystemInformation.VerticalScrollBarWidth + Px(6) : 0);
+            int viewHeight = scroll ? Math.Max(Px(120), room) : content.Height;
+
+            _scroll.AutoScroll = scroll;
+            _scroll.Bounds = new Rectangle(Padding.Left, Padding.Top, viewWidth, viewHeight);
+            _buttons.Location = new Point(Padding.Left, _scroll.Bottom + gap);
+
+            _wantedClientSize = new Size(Padding.Horizontal + viewWidth, _buttons.Bottom + Padding.Bottom);
+            ClientSize = _wantedClientSize;
+            if (IsHandleCreated) FitFrame();
+            Location = new Point(_area.Left + Math.Max(0, (_area.Width - Width) / 2), _area.Top + Math.Max(0, (_area.Height - Height) / 2));
+        }
+
+        /// <summary>
+        /// WinForms sizes the window for the title bar and frame of the primary monitor. On a
+        /// monitor with larger scaling Windows draws them bigger and the inside comes out
+        /// smaller than asked for; make up the difference so nothing is cut off.
+        /// </summary>
+        private void FitFrame()
+        {
+            var missing = _wantedClientSize - ClientSize;
+            if (missing.Width > 0 || missing.Height > 0)
+            {
+                Size = new Size(Width + Math.Max(0, missing.Width), Height + Math.Max(0, missing.Height));
+            }
+        }
+
         private Card NewCard(int width)
         {
             return new Card(_palette, _scale, Font, _smallFont, width);
@@ -228,7 +266,7 @@ namespace Screenshot
                 ForeColor = _palette.Text,
                 AutoSize = true,
                 UseMnemonic = false,
-                Margin = new Padding(Px(2), first ? 0 : Px(12), 0, Px(5)),
+                Margin = new Padding(Px(2), first ? 0 : Px(10), 0, Px(5)),
             };
         }
 

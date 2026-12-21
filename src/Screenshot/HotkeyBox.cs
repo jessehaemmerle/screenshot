@@ -28,7 +28,7 @@ namespace Screenshot
             TabStop = true;
             Cursor = Cursors.Hand;
             AccessibleRole = AccessibleRole.HotkeyField;
-            Size = new Size(width + 2 * Ring, Math.Max(Px(32), keyFont.Height + Px(15)) + 2 * Ring);
+            Size = new Size(width + 2 * Ring, Math.Max(Px(30), keyFont.Height + Px(13)) + 2 * Ring);
             UpdateAccessibleValue();
         }
 

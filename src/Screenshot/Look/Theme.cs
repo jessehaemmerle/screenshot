@@ -53,6 +53,18 @@ namespace Screenshot.Look
             SetAttribute(window, DwmWindowCornerPreference, 0, small ? CornersRoundSmall : CornersRound);
         }
 
+        /// <summary>Makes the scroll bars of a control dark in the dark theme (where Windows supports it).</summary>
+        public static void StyleScrollBars(Control control, Palette palette)
+        {
+            if (!palette.IsDark || SystemInformation.HighContrast) return;
+            try
+            {
+                NativeMethods.SetWindowTheme(control.Handle, "DarkMode_Explorer", null);
+            }
+            catch (DllNotFoundException) { }
+            catch (EntryPointNotFoundException) { }
+        }
+
         private static void SetAttribute(IntPtr window, int attribute, int fallbackAttribute, int value)
         {
             try

@@ -270,14 +270,33 @@ namespace Screenshot.Windows.Tests
             }
         }
 
+        /// <summary>A plain surface behind the window being photographed, so the pictures show nothing else.</summary>
+        private static Form ShowBackdrop(bool dark)
+        {
+            var backdrop = new Form
+            {
+                FormBorderStyle = FormBorderStyle.None,
+                StartPosition = FormStartPosition.Manual,
+                ShowInTaskbar = false,
+                Bounds = SystemInformation.VirtualScreen,
+                BackColor = dark ? Color.FromArgb(52, 58, 66) : Color.FromArgb(203, 213, 224),
+            };
+            backdrop.Show();
+            Pump(100);
+            return backdrop;
+        }
+
         private static void ShowAndSave(Form form, string name)
         {
-            form.Show();
-            Pump(300);
-            SaveScreen(form.Bounds, name);
-            AssertEverythingIsVisible(form, form);
-            form.Close();
-            Pump(50);
+            using (ShowBackdrop(name.EndsWith("dark", StringComparison.Ordinal)))
+            {
+                form.Show();
+                Pump(300);
+                SaveScreen(Rectangle.Inflate(form.Bounds, 12, 12), name);
+                AssertEverythingIsVisible(form, form);
+                form.Close();
+                Pump(50);
+            }
         }
 
         /// <summary>No button, switch or field may be cut off or pushed outside the window.</summary>
@@ -346,18 +365,53 @@ namespace Screenshot.Windows.Tests
             });
         }
 
+        /// <summary>A working area of the given size (in pixels at 100 %) on the primary monitor.</summary>
+        private static Rectangle WorkingArea(int width, int height)
+        {
+            float scale = Ui.Scale(Screen.PrimaryScreen!);
+            var origin = Screen.PrimaryScreen!.WorkingArea.Location;
+            return new Rectangle(origin.X, origin.Y, (int)(width * scale), (int)(height * scale));
+        }
+
         [Fact]
-        public void Settings_window_fits_on_a_small_laptop_screen()
+        public void Settings_window_fits_a_full_hd_laptop_at_150_percent_without_scrolling()
         {
             Sta.Run(() =>
             {
-                using (var form = new SettingsForm(new Settings(), @"C:\Users\Example\Pictures\Screenshots", false, Screen.PrimaryScreen!, Palette.Light))
+                // 1920 x 1080 at 150 % leaves the room of 1280 x 688 at 100 % above the taskbar.
+                var area = WorkingArea(1280, 688);
+                using (var form = new SettingsForm(new Settings(), @"C:\Users\Example\Pictures\Screenshots", false, Screen.PrimaryScreen!, Palette.Light, area))
                 {
                     form.Show();
                     Pump(100);
-                    // 1366 x 768 at 100 % leaves about 728 pixels above the taskbar.
-                    float scale = Ui.Scale(Screen.PrimaryScreen!);
-                    Assert.True(form.Height <= 728 * scale, "settings window is " + form.Height + " pixels high at scale " + scale);
+                    Assert.False(form.IsScrolling);
+                    Assert.True(form.Height <= area.Height, "settings window is " + form.Height + " high, the screen has " + area.Height);
+                    AssertEverythingIsVisible(form, form);
+                    form.Close();
+                }
+            });
+        }
+
+        [Theory]
+        [MemberData(nameof(Themes))]
+        public void Settings_window_scrolls_instead_of_being_cut_off_on_a_small_screen(string theme)
+        {
+            Sta.Run(() =>
+            {
+                // 1366 x 768 at 125 % leaves about 1093 x 582.
+                var area = WorkingArea(1093, 582);
+                using (ShowBackdrop(theme == "dark"))
+                using (var form = new SettingsForm(new Settings(), @"C:\Users\Example\Pictures\Screenshots", false, Screen.PrimaryScreen!, PaletteOf(theme), area))
+                {
+                    form.Show();
+                    Pump(300);
+                    SaveScreen(Rectangle.Inflate(form.Bounds, 12, 12), "settings-small-" + theme);
+
+                    Assert.True(form.IsScrolling);
+                    Assert.True(form.Bottom <= area.Bottom && form.Top >= area.Top, "window " + form.Bounds + " does not fit " + area);
+                    var save = (Control)form.AcceptButton!;
+                    var saveBounds = form.RectangleToClient(save.RectangleToScreen(save.ClientRectangle));
+                    Assert.True(form.ClientRectangle.Contains(saveBounds), "the Save button at " + saveBounds + " is outside " + form.ClientRectangle);
                     form.Close();
                 }
             });
@@ -381,16 +435,22 @@ namespace Screenshot.Windows.Tests
         {
             Sta.Run(() =>
             {
-                ToastForm.Show("Gespeichert: Screenshot_2026-12-21_14-29-54.png", "Klicken, um den Ordner zu öffnen", () => { });
-                Pump(400);
-                Form? toast = null;
-                foreach (Form form in Application.OpenForms) toast = form;
-                Assert.NotNull(toast);
-                SaveScreen(Rectangle.Inflate(toast!.Bounds, 24, 24), "toast");
+                using (ShowBackdrop(dark: false))
+                {
+                    ToastForm.Show("Gespeichert: Screenshot_2026-12-21_14-29-54.png", "Klicken, um den Ordner zu öffnen", () => { });
+                    Pump(400);
+                    Form? toast = null;
+                    foreach (Form form in Application.OpenForms)
+                    {
+                        if (form is ToastForm) toast = form;
+                    }
+                    Assert.NotNull(toast);
+                    SaveScreen(Rectangle.Inflate(toast!.Bounds, 24, 24), "toast");
 
-                Assert.True(ToastForm.CloseCurrent());
-                Pump(50);
-                Assert.False(ToastForm.CloseCurrent());
+                    Assert.True(ToastForm.CloseCurrent());
+                    Pump(50);
+                    Assert.False(ToastForm.CloseCurrent());
+                }
             });
         }
 
@@ -414,13 +474,16 @@ namespace Screenshot.Windows.Tests
                     Screenshot.Look.MenuStyle.SetIcon(screen, Screenshot.Look.IconKind.Screen, palette, scale);
                     Screenshot.Look.MenuStyle.SetIcon(settings, Screenshot.Look.IconKind.Settings, palette, scale);
 
-                    menu.AutoClose = false;   // a menu normally closes itself when its program is not in front
-                    menu.Show(new Point(120, 120));
-                    Pump(300);
-                    Assert.True(menu.Width > 100 && menu.Height > 60);
-                    SaveScreen(Rectangle.Inflate(menu.Bounds, 16, 16), "menu-" + theme);
-                    menu.Close();
-                    Pump(50);
+                    using (ShowBackdrop(theme == "dark"))
+                    {
+                        menu.AutoClose = false;   // a menu normally closes itself when its program is not in front
+                        menu.Show(new Point(120, 120));
+                        Pump(300);
+                        Assert.True(menu.Width > 100 && menu.Height > 60);
+                        SaveScreen(new Rectangle(90, 90, menu.Width + 60, menu.Height + 60), "menu-" + theme);
+                        menu.Close();
+                        Pump(50);
+                    }
                 }
             });
         }
