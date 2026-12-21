@@ -45,8 +45,9 @@ Speicherordner öffnen, Einstellungen, Beenden).
 
 ## Installation
 
-1. `Screenshot.exe` herunterladen (unter *Releases*) und an einen festen Ort legen,
-   z. B. `Dokumente\Screenshot`.
+1. `Screenshot.exe` herunterladen (unter *Releases*) und in einen eigenen Ordner legen,
+   z. B. `Dokumente\Screenshot` – bitte nicht direkt aus dem Download-Ordner starten
+   (siehe „Sicherheit“).
 2. Doppelklick. Beim ersten Start erklärt ein Hinweis die Tasten.
 3. Optional in den Einstellungen „Beim Anmelden an Windows automatisch starten“ anhaken.
 
@@ -67,14 +68,18 @@ Deinstallieren: Programm beenden, EXE löschen, bei Bedarf den Ordner
 ## Sicherheit
 
 - **Kein Netzwerk.** Das Programm enthält keinerlei Netzwerkcode: kein Upload, keine
-  Telemetrie, keine Update-Prüfung.
+  Telemetrie, keine Update-Prüfung. (Wer selbst eine Netzwerkfreigabe als Speicherordner
+  wählt, speichert natürlich dorthin.)
 - **Keine Administratorrechte.** Es läuft mit den Rechten des angemeldeten Benutzers;
   Einstellungen und Autostart liegen ausschließlich im Benutzerprofil.
 - **Kein Tastatur-Mitlesen.** Die Tastenkürzel werden über die Hotkey-Schnittstelle
   von Windows (`RegisterHotKey`) angemeldet, nicht über einen Tastatur-Hook. Das
   Programm erfährt nur, dass eines seiner Kürzel gedrückt wurde – sonst keine Taste.
 - **Aufnahmen bleiben bei Ihnen.** Ein Screenshot liegt nur im Arbeitsspeicher, bis
-  Sie kopieren, speichern oder drucken. Es gibt keinen Verlauf und keine temporären Dateien.
+  Sie kopieren, speichern oder drucken. Das Programm führt keinen Verlauf und legt keine
+  temporären Dateien an. Nach „Kopieren“ liegt das Bild in der Windows-Zwischenablage;
+  ist in Windows der Zwischenablageverlauf oder dessen Synchronisierung eingeschaltet,
+  landet es wie jede andere Kopie auch dort.
 - **Nichts wird überschrieben.** Dateien werden mit „neu anlegen“ geschrieben; ist der
   Name vergeben, wird `(2)`, `(3)` … angehängt. Der Dateiname wird vom Programm aus
   Datum und Uhrzeit gebildet.
@@ -84,8 +89,11 @@ Deinstallieren: Programm beenden, EXE löschen, bei Bedarf den Ordner
   Tastenkürzel, die Tippen oder Windows stören würden (z. B. `Strg+C`, ein einzelner
   Buchstabe, `Alt+F4`), lassen sich nicht vergeben.
 - **Keine Fremdbibliotheken** in der EXE – nur das .NET Framework von Windows, das
-  über Windows Update gepflegt wird. Systembibliotheken werden nur aus dem
-  Windows-Systemordner geladen.
+  über Windows Update gepflegt wird. Die Windows-Funktionen, die das Programm selbst
+  aufruft, werden ausschließlich aus dem Windows-Systemordner geladen. Für Bibliotheken,
+  die das .NET Framework intern nachlädt, gilt die übliche Windows-Regel, dass zuerst
+  im Ordner der EXE gesucht wird. Deshalb gehört die EXE in einen eigenen Ordner, in
+  dem keine fremden Dateien liegen – nicht in den Download-Ordner.
 - **Nachvollziehbarer Build.** Die EXE wird von GitHub Actions aus diesem Quelltext
   gebaut und getestet; die verwendeten Build-Schritte sind auf feste Versionen
   (Commit-IDs) festgelegt, und zu jeder EXE wird die SHA-256-Prüfsumme ausgegeben.

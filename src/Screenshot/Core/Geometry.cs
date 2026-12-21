@@ -12,6 +12,16 @@ namespace Screenshot.Core
             return Rectangle.FromLTRB(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Max(a.X, b.X), Math.Max(a.Y, b.Y));
         }
 
+        /// <summary>
+        /// The pixels selected by dragging the mouse from one pixel to another, both included -
+        /// otherwise the last row and column of the screen could never be selected.
+        /// </summary>
+        public static Rectangle FromDrag(Point start, Point end)
+        {
+            var area = FromPoints(start, end);
+            return new Rectangle(area.X, area.Y, area.Width + 1, area.Height + 1);
+        }
+
         /// <summary>The part of <paramref name="rectangle"/> inside <paramref name="bounds"/>; empty if there is none.</summary>
         public static Rectangle Clamp(Rectangle rectangle, Rectangle bounds)
         {

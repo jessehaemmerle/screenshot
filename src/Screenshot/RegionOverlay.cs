@@ -148,7 +148,7 @@ namespace Screenshot
             if (_dragStart.HasValue)
             {
                 if (_selection.IsEmpty && Geometry.IsClick(_dragStart.Value, e.Location, ClickTolerance)) return;
-                SetHighlight(Geometry.Clamp(Geometry.FromPoints(_dragStart.Value, e.Location), ClientRectangle), -1);
+                SetHighlight(Geometry.Clamp(Geometry.FromDrag(_dragStart.Value, e.Location), ClientRectangle), -1);
             }
             else
             {
@@ -178,7 +178,7 @@ namespace Screenshot
             }
             else
             {
-                chosen = Geometry.Clamp(Geometry.FromPoints(start, e.Location), ClientRectangle);
+                chosen = Geometry.Clamp(Geometry.FromDrag(start, e.Location), ClientRectangle);
                 if (chosen.IsEmpty)
                 {
                     SetHighlight(Rectangle.Empty, -1);

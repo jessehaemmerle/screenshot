@@ -106,8 +106,11 @@ namespace Screenshot
             {
                 _settings.WelcomeShown = true;
                 SaveSettings();
-                MessageBox.Show(WelcomeText(), "Screenshot", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                OfferToFreePrintScreenKey();
+                using (ModalGuard.Enter())
+                {
+                    MessageBox.Show(WelcomeText(), "Screenshot", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    OfferToFreePrintScreenKey();
+                }
             }
             else if (_unavailableHotkeys.Count > 0)
             {
@@ -240,14 +243,20 @@ namespace Screenshot
 
         private void Capture(CaptureMode mode)
         {
-            if (_busy) return;
+            if (_busy || ModalGuard.IsOpen) return;
             _busy = true;
             try
             {
+                // The program's own windows do not belong in the picture: a new capture replaces
+                // the previous preview, and the "copied / saved" confirmation is taken away.
+                bool closedSomething = ToastForm.CloseCurrent();
                 if (_preview != null)
                 {
-                    // A new capture replaces the previous one; give its window time to vanish.
                     _preview.Close();
+                    closedSomething = true;
+                }
+                if (closedSomething)
+                {
                     Application.DoEvents();
                     Thread.Sleep(350);   // window close animation
                 }
@@ -353,7 +362,7 @@ namespace Screenshot
                 DialogResult result;
                 try
                 {
-                    result = form.ShowDialog();
+                    using (ModalGuard.Enter()) result = form.ShowDialog();
                 }
                 finally
                 {

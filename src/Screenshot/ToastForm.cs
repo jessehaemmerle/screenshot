@@ -26,17 +26,17 @@ namespace Screenshot
             BackColor = Color.FromArgb(32, 32, 32);
             ForeColor = Color.White;
             Font = Ui.Font(screen, 10f);
-            Padding = new Padding(Ui.Px(screen, 16), Ui.Px(screen, 12), Ui.Px(screen, 16), Ui.Px(screen, 12));
             AutoSize = true;
             AutoSizeMode = AutoSizeMode.GrowAndShrink;
 
             var label = new Label
             {
                 AutoSize = true,
-                MaximumSize = new Size(Ui.Px(screen, 420), 0),
+                MaximumSize = new Size(Ui.Px(screen, 452), 0),
+                Padding = new Padding(Ui.Px(screen, 16), Ui.Px(screen, 12), Ui.Px(screen, 16), Ui.Px(screen, 12)),
                 Text = clickHint == null ? message : message + "\n" + clickHint,
                 UseMnemonic = false,
-                Location = new Point(Padding.Left, Padding.Top),
+                Location = Point.Empty,
             };
             Controls.Add(label);
 
@@ -62,6 +62,14 @@ namespace Screenshot
             if (_current != null) _current.Close();
             _current = new ToastForm(message, clickHint, onClick, Ui.ScreenWithCursor());
             _current.Show();
+        }
+
+        /// <summary>Removes the confirmation from the screen; returns whether one was showing.</summary>
+        public static bool CloseCurrent()
+        {
+            if (_current == null) return false;
+            _current.Close();
+            return true;
         }
 
         protected override bool ShowWithoutActivation { get { return true; } }

@@ -57,6 +57,40 @@ namespace Screenshot.Windows.Tests
         }
 
         [Fact]
+        public void A_hotkey_pressed_while_a_dialog_of_the_program_is_open_does_not_start_a_capture()
+        {
+            Sta.Run(() =>
+            {
+                using (var folder = new TempFolder())
+                {
+                    string settingsFile = Path.Combine(folder.Path, "settings.ini");
+                    SettingsStore.Save(settingsFile, new Settings
+                    {
+                        RegionHotkey = Hotkey.None,
+                        WindowHotkey = Hotkey.None,
+                        FullScreenHotkey = new Hotkey(HotkeyModifiers.Control | HotkeyModifiers.Alt | HotkeyModifiers.Shift, VkF23),
+                        WelcomeShown = true,
+                    });
+
+                    using (var app = new TrayApp(settingsFile))
+                    {
+                        using (ModalGuard.Enter())   // what every message box, the print and the settings dialog do
+                        {
+                            Press(VkControl, VkMenu, VkShift, VkF23);
+                            Assert.Null(WaitFor(() => Application.OpenForms.OfType<PreviewForm>().FirstOrDefault(), 1500));
+                        }
+
+                        Press(VkControl, VkMenu, VkShift, VkF23);
+                        var preview = WaitFor(() => Application.OpenForms.OfType<PreviewForm>().FirstOrDefault(), 15000);
+                        Assert.True(preview != null, "captures must work again once the dialog is closed");
+                        preview!.Close();
+                        Application.DoEvents();
+                    }
+                }
+            });
+        }
+
+        [Fact]
         public void Hotkey_then_save_puts_a_picture_of_the_screen_into_the_folder()
         {
             Sta.Run(() =>

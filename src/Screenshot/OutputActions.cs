@@ -69,6 +69,7 @@ namespace Screenshot
         {
             try
             {
+                using (ModalGuard.Enter())
                 using (var document = new PrintDocument())
                 {
                     document.DocumentName = "Screenshot";
@@ -93,6 +94,9 @@ namespace Screenshot
                         }
                     }
 
+                    // Print() also returns normally when the job was cancelled, e.g. in the
+                    // "save as" dialog of a PDF printer. Only a drawn page counts as printed.
+                    bool printed = false;
                     document.PrintPage += (sender, e) =>
                     {
                         if (e.Graphics == null) return;
@@ -100,12 +104,13 @@ namespace Screenshot
                         e.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
                         e.Graphics.DrawImage(image, PrintLayout.Fit(image.Size, page));
                         e.HasMorePages = false;
+                        printed = true;
                     };
                     document.Print();
-                    return true;
+                    return printed;
                 }
             }
-            catch (Exception e) when (e is InvalidPrinterException || e is System.ComponentModel.Win32Exception || e is ExternalException)
+            catch (Exception e) when (e is InvalidPrinterException || e is System.ComponentModel.Win32Exception || e is ExternalException || e is ArgumentException)
             {
                 ShowError(owner, L.T("Drucken ist fehlgeschlagen:", "Printing failed:") + "\n" + e.Message);
                 return false;
@@ -136,7 +141,10 @@ namespace Screenshot
 
         public static void ShowError(IWin32Window? owner, string message)
         {
-            MessageBox.Show(owner, message, "Screenshot", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            using (ModalGuard.Enter())
+            {
+                MessageBox.Show(owner, message, "Screenshot", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
     }
 }

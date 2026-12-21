@@ -21,6 +21,15 @@ namespace Screenshot.Core.Tests
         }
 
         [Fact]
+        public void A_dragged_selection_includes_the_pixels_under_both_ends()
+        {
+            // From the top-left pixel to the bottom-right pixel of a 1920x1080 screen: all of it.
+            Assert.Equal(new Rectangle(0, 0, 1920, 1080), Geometry.FromDrag(new Point(0, 0), new Point(1919, 1079)));
+            Assert.Equal(new Rectangle(0, 0, 1920, 1080), Geometry.FromDrag(new Point(1919, 1079), new Point(0, 0)));
+            Assert.Equal(new Rectangle(10, 20, 1, 1), Geometry.FromDrag(new Point(10, 20), new Point(10, 20)));
+        }
+
+        [Fact]
         public void Clamp_cuts_off_what_lies_outside_the_bounds()
         {
             var bounds = new Rectangle(0, 0, 1920, 1080);

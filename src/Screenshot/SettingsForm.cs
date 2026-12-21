@@ -164,6 +164,23 @@ namespace Screenshot
             if (box != null) box.Offer(hotkey);
         }
 
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+
+            // The automatic size assumes the title bar and frame of the primary monitor. On a
+            // monitor with larger scaling Windows draws them bigger, which would cut off the
+            // bottom row. Reserve the difference so the content always fits.
+            Size assumedFrame = SizeFromClientSize(Size.Empty);
+            Size realFrame = Size - ClientSize;
+            int extraWidth = Math.Max(0, realFrame.Width - assumedFrame.Width);
+            int extraHeight = Math.Max(0, realFrame.Height - assumedFrame.Height);
+            if (extraWidth > 0 || extraHeight > 0)
+            {
+                Padding = new Padding(Padding.Left, Padding.Top, Padding.Right + extraWidth, Padding.Bottom + extraHeight);
+            }
+        }
+
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
