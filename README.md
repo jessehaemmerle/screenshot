@@ -117,11 +117,17 @@ Deinstallieren: Programm beenden, EXE löschen, bei Bedarf den Ordner
   Programms – oder man wählt dort einfach ein anderes Tastenkürzel.
 - Ist ein Tastenkürzel schon von einem anderen Programm belegt, meldet das Programm
   das und Sie können ein anderes wählen.
-- Solange ein als Administrator gestartetes Programm im Vordergrund ist, leitet
-  Windows die Tastenkürzel nicht an normale Programme weiter. Die Aufnahme über das
-  Symbol im Infobereich funktioniert weiterhin.
+- Reagieren die Tastenkürzel nicht, solange ein als Administrator gestartetes
+  Programm im Vordergrund ist (von vergleichbaren Werkzeugen bekannt, hier nicht
+  nachgestellt), bleibt die Aufnahme über das Symbol im Infobereich möglich.
 - Den Sperrbildschirm und die Abfragen der Benutzerkontensteuerung lässt Windows
   grundsätzlich nicht fotografieren.
+
+## Dokumentation
+
+- [Benutzerhandbuch](docs/Benutzerhandbuch.md) – Bedienung Schritt für Schritt
+- [IT-Dokumentation](docs/IT-Dokumentation.md) – Verteilung, Konfiguration, Sicherheit, Fehlersuche
+- [Anwendungsdatenblatt](docs/Anwendungsdatenblatt.md) – Eckdaten auf einen Blick
 
 ## Selbst bauen
 

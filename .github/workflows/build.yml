@@ -100,4 +100,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" Screenshot.exe Screenshot.exe.sha256 --repo "$GITHUB_REPOSITORY" --title "Screenshot $TAG" --generate-notes
+        # The release may already exist: creating one on GitHub's website is one way to
+        # set the tag. Then the files are added to it instead.
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" Screenshot.exe Screenshot.exe.sha256 --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" Screenshot.exe Screenshot.exe.sha256 --repo "$GITHUB_REPOSITORY" --title "Screenshot $TAG" --generate-notes
+          fi
